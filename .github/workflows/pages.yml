@@ -1,4 +1,6 @@
 # main에 머지되면 GitHub Pages로 자동 배포해요. PNG는 배포할 때만 webp로 바꿔서 올려요.
+# 빌드와 배포를 다른 잡으로 나눠요. 같은 잡에서 올리자마자 배포하면, 방금 올린 아티팩트를
+# GitHub가 아직 못 찾아서 "Found 0 artifact(s)"로 실패할 때가 있어요.
 name: Pages 배포
 
 on:
@@ -16,11 +18,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,8 +30,17 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+          retention-days: 1   # 배포가 끝나면 필요 없어서 하루만 보관해요 (Actions 저장 용량 절약)
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
