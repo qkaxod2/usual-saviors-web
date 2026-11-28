@@ -98,6 +98,7 @@ export function runBattle(opt) {
       <div class="bt-banner" id="btBanner"></div>
       <div class="allies" id="allies"></div>
       <div class="bt-side"><div class="blog" id="blog"></div><div class="bt-sp" id="btSp"></div><div class="cmd" id="cmd"></div></div>
+      <div class="bt-fx" id="btFx"></div>
       <div class="cutin" id="cutin"></div></div>`;
     const fast = () => speed === 3;
     const W = ms => sleep(ms / SPEED[speed] / (fast() ? 1.6 : 1));
@@ -231,6 +232,7 @@ export function runBattle(opt) {
           ${tg}
           <div class="sts">${tags.join('')}</div></div>`;
       }).join('');
+      reflash();
     }
     function drawAllies() {
       $('#allies', ov).innerHTML = A.map((a, i) => {
@@ -252,12 +254,40 @@ export function runBattle(opt) {
         ${a.shield ? `<div class="bar sh" style="margin-top:2px"><i style="width:${Math.min(100, a.shield / a.mhp * 100)}%"></i></div>` : ''}
         ${a.pas ? '' : `<div class="bar en ${full ? 'full' : ''}"><i style="width:${Math.min(100, a.en / ULT_MAX * 100)}%"></i></div>`}</div></button>`;
       }).join('');
+      reflash();
     }
     const drawAll = () => { drawOrder(); drawFoes(); drawAllies(); drawSp(); };
-    function popup(el, text, cls) { if (!el) return; const d = document.createElement('div'); d.className = 'dmg ' + (cls || ''); d.innerHTML = text; el.append(d); setTimeout(() => d.remove(), 1300); }
+    // 피해 숫자는 카드 안이 아니라 전투 화면 위 연출 층(#btFx)에 띄워요.
+    // 카드는 상태가 바뀔 때마다 새로 그려지므로, 카드 안에 붙이면 보이기도 전에 지워져요.
+    function popup(el, text, cls) {
+      const bt = $('.battle', ov), fx = $('#btFx', ov);
+      if (!el || !bt || !fx) return;
+      const br = bt.getBoundingClientRect(), r = el.getBoundingClientRect();
+      const k = br.width / bt.offsetWidth || 1; // --k 확대·축소를 되돌려 960×540 기준 좌표로 바꿔요
+      const box = document.createElement('div'); box.className = 'fxbox';
+      box.style.cssText = `left:${((r.left - br.left) / k).toFixed(1)}px;top:${((r.top - br.top) / k).toFixed(1)}px;width:${(r.width / k).toFixed(1)}px;height:${(r.height / k).toFixed(1)}px`;
+      const d = document.createElement('div'); d.className = 'dmg ' + (cls || ''); d.innerHTML = text;
+      box.append(d); fx.append(box); setTimeout(() => box.remove(), 1300);
+    }
     const foeEl = e => $(`[data-f="${E.indexOf(e)}"]`, ov), allyEl = a => $(`[data-a="${A.indexOf(a)}"]`, ov);
     const unitEl = u => u.side === 'e' ? foeEl(u) : allyEl(u);
-    const flash = (el, cls) => { if (!el || fast()) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+    // 피격·돌진 연출: 도중에 카드가 다시 그려져도 남은 시간만큼 이어서 재생해요
+    const FX_MS = 520, fxLive = new Map();
+    const fxKey = el => el.dataset.f != null ? `[data-f="${el.dataset.f}"]` : el.dataset.a != null ? `[data-a="${el.dataset.a}"]` : null;
+    const flash = (el, cls) => {
+      if (!el || fast()) return;
+      el.style.removeProperty('--fxd'); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+      const key = fxKey(el); if (key) fxLive.set(key + '|' + cls, performance.now());
+    };
+    function reflash() {
+      const now = performance.now();
+      for (const [id, t0] of fxLive) {
+        const age = now - t0;
+        if (age >= FX_MS) { fxLive.delete(id); continue; }
+        const [key, cls] = id.split('|'), el = $(key, ov);
+        if (el) { el.style.setProperty('--fxd', `${-Math.round(age)}ms`); el.classList.add(cls); }
+      }
+    }
     const charge = (a, n) => { if (a.hp > 0 && !a.pas) a.en = Math.min(ULT_MAX, a.en + n); };
 
     function dealDmg(src, dst, mult, pierce) {
@@ -288,11 +318,21 @@ export function runBattle(opt) {
     }
     const breakAmt = (a, e, base) => base + (adv(a, e) ? 1 : 0) + (e.markT ? 1 : 0); // 상성 우위, 조준된 적은 게이지가 1 더 깎여요
     // 피해 한 번을 화면에 보여 주고 로그 한 줄 문구를 돌려줘요
-    function showHit(dst, r) {
-      drawFoes(); drawAllies();
+    function hitFx(dst, r) {
       const el = unitEl(dst); flash(el, 'hit-anim');
       const tag = (r.crit ? '<small>치명!</small>' : '') + (r.brk ? '<small>흐트러짐 추가 피해</small>' : r.em > 1 ? '<small>상성 우위!</small>' : '');
       popup(el, `${tag}${r.hp ? '-' + n0(r.hp) : ''}${r.blocked ? `<small class="blk">🛡 ${n0(r.blocked)} 막음</small>` : ''}`, (dst.side === 'a' ? 'toa ' : '') + (r.em > 1 || r.crit || r.brk ? 'adv' : ''));
+    }
+    function showHit(dst, r) {
+      drawAll(); hitFx(dst, r);
+      return hitText(dst, r);
+    }
+    // 여러 대상을 한 번에 칠 때: 계산을 모두 끝내고 한 번만 그린 다음, 대상마다 연출을 띄워요
+    function showHits(list) {
+      drawAll(); for (const [dst, r] of list) hitFx(dst, r);
+      return list.map(([dst, r]) => `${esc(dst.label)} ${hitText(dst, r)}`);
+    }
+    function hitText(dst, r) {
       const extra = [r.crit && '치명타', r.brk && '흐트러짐', r.em > 1 && '상성 우위', r.blocked && `보호막이 ${n0(r.blocked)} 막음`].filter(Boolean).join(', ');
       return `<span class="dn">${n0(r.hp)} 피해</span>${extra ? ` <span class="ex">(${extra})</span>` : ''}${r.ko ? ` <span class="ko">${esc(dst.label)} 쓰러짐</span>` : ''}`;
     }
@@ -401,38 +441,43 @@ export function runBattle(opt) {
       await cutIn(a, chain);
       if (over) return;
       if (k === 'aoe') {
-        const parts = [];
-        for (const e of alive(E)) { const r = dealDmg(a, e, p * 1.15); parts.push(`${esc(e.label)} ${showHit(e, r)}`); wear(e, breakAmt(a, e, 2), true); }
-        drawFoes();
+        const hits = [];
+        for (const e of alive(E)) { const r = dealDmg(a, e, p * 1.15); hits.push([e, r]); wear(e, breakAmt(a, e, 2), true); }
+        const parts = showHits(hits);
         log(`${nm(a)}의 「${esc(sk.name)}」 → 적 전체<br>${parts.join(' · ')}`);
       } else if (k === 'rend') {
         // 적 전체를 물어뜯고 출혈을 남겨요. 출혈은 적 차례가 올 때마다 방어·보호막을 무시하고 체력을 깎아요
-        const parts = [], bl = Math.round(a.atk * (sk.bleed || 0.5)), bt = sk.bleedT || 3;
+        const hits = [], bl = Math.round(a.atk * (sk.bleed || 0.5)), bt = sk.bleedT || 3;
         for (const e of alive(E)) {
-          const r = dealDmg(a, e, p * 1.15); parts.push(`${esc(e.label)} ${showHit(e, r)}`); wear(e, breakAmt(a, e, 2), true);
+          const r = dealDmg(a, e, p * 1.15); hits.push([e, r]); wear(e, breakAmt(a, e, 2), true);
           if (e.hp > 0) { e.bleed = Math.max(e.bleed, bl); e.bleedT = Math.max(e.bleedT, bt); e.bleedSrc = a; }
         }
-        drawFoes();
+        const parts = showHits(hits);
         log(`${nm(a)}의 「${esc(sk.name)}」 → 적 전체<br>${parts.join(' · ')}<br><span class="hl">출혈</span> (${bt}턴: 차례마다 ${n0(bl)} 피해)`);
       } else if (k === 'curse') {
         // 적 전체를 치고 2턴 동안 공포(주는 피해↓ 받는 피해↑)를 걸어요. 심장에 부담이 와서 자기 체력이 조금 깎여요 (쓰러지지는 않아요)
-        const parts = [], down = 0.15 * p, cost = Math.min(a.hp - 1, Math.round(a.mhp * (sk.selfCost || 0.08)));
+        const hits = [], down = 0.15 * p, cost = Math.min(a.hp - 1, Math.round(a.mhp * (sk.selfCost || 0.08)));
         for (const e of alive(E)) {
-          const r = dealDmg(a, e, p * 1.15); parts.push(`${esc(e.label)} ${showHit(e, r)}`); wear(e, breakAmt(a, e, 2), true);
-          if (e.hp > 0) { e.buf = Math.min(e.buf || 0, -down); e.bufT = 2; e.bufName = '공포'; popup(foeEl(e), '공포', 'adv'); }
+          const r = dealDmg(a, e, p * 1.15); hits.push([e, r]); wear(e, breakAmt(a, e, 2), true);
+          if (e.hp > 0) { e.buf = Math.min(e.buf || 0, -down); e.bufT = 2; e.bufName = '공포'; }
         }
-        a.hp -= cost; drawAll(); if (cost > 0) popup(allyEl(a), `-${n0(cost)}<small>반동</small>`, 'toa');
+        a.hp -= cost;
+        const parts = showHits(hits);
+        for (const [e] of hits) if (e.hp > 0) popup(foeEl(e), '<small>공포</small>', 'adv dl');
+        if (cost > 0) popup(allyEl(a), `-${n0(cost)}<small>반동</small>`, 'toa');
         log(`${nm(a)}의 「${esc(sk.name)}」 → 적 전체<br>${parts.join(' · ')}<br><span class="hl">공포</span> (2턴: 주는 피해↓ 받는 피해↑) · 반동으로 자신 체력 ${n0(cost)} 소모`);
       } else if (k === 'heal') {
         sfx('heal'); const h = Math.round(a.atk * p * 1.1);
-        for (const x of alive(A)) { const got = Math.min(x.mhp - x.hp, h); x.hp += got; drawAllies(); popup(allyEl(x), '+' + n0(got), 'heal'); }
+        const gots = alive(A).map(x => { const got = Math.min(x.mhp - x.hp, h); x.hp += got; return [x, got]; });
+        drawAll(); for (const [x, got] of gots) { flash(allyEl(x), 'heal-anim'); popup(allyEl(x), '+' + n0(got), 'heal'); }
         log(`${nm(a)}의 「${esc(sk.name)}」 → 아군 전체 <span class="hl">체력 ${n0(h)} 회복</span>`);
       } else if (k === 'mend') {
         // 불완전한 그릇의 치유: 회복량이 크지만, 쓸 때마다 자기 체력이 깎여요 (쓰러지지는 않아요)
         sfx('heal');
         const h = Math.round(a.atk * p * 1.35), cost = Math.min(a.hp - 1, Math.round(a.mhp * (sk.selfCost || 0.12)));
-        for (const x of alive(A)) { if (x === a) continue; const got = Math.min(x.mhp - x.hp, h); x.hp += got; popup(allyEl(x), '+' + n0(got), 'heal'); }
-        a.hp -= cost; drawAllies(); if (cost > 0) popup(allyEl(a), `-${n0(cost)}<small>반동</small>`, 'toa');
+        const gots = alive(A).filter(x => x !== a).map(x => { const got = Math.min(x.mhp - x.hp, h); x.hp += got; return [x, got]; });
+        a.hp -= cost; drawAll(); for (const [x, got] of gots) { flash(allyEl(x), 'heal-anim'); popup(allyEl(x), '+' + n0(got), 'heal'); }
+        if (cost > 0) popup(allyEl(a), `-${n0(cost)}<small>반동</small>`, 'toa');
         log(`${nm(a)}의 「${esc(sk.name)}」 → 아군 전체 <span class="hl">체력 ${n0(h)} 회복</span> · 반동으로 자신 체력 ${n0(cost)} 소모`);
       } else if (k === 'shield') {
         const sh = Math.round(a.def * p * 1.6);
@@ -547,7 +592,7 @@ export function runBattle(opt) {
         if (kind === 'smash') e.charged = false;
         if (it.all) {
           sfx('skill');
-          const parts = alive(A).map(x => `${esc(x.label)} ${showHit(x, dealDmg(e, x, it.mult, it.pierce))}`);
+          const parts = showHits(alive(A).map(x => [x, dealDmg(e, x, it.mult, it.pierce)]));
           log(`${nm(e)}의 ${it.name} → 아군 전체<br>${parts.join(' · ')}`);
         } else {
           const t = intentTarget(e) || pick(alive(A));

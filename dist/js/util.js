@@ -35,10 +35,18 @@ export function modal(html, buttons = [{ label: '확인', value: true }]) {
     const m = $('#modal');
     m.innerHTML = `<div class="mbox">${html}<div class="acts">${buttons.map((b, i) => `<button class="btn ${b.cls || ''} sm" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
     m.hidden = false;
+    // 바깥을 누르거나 Esc를 누르면: 버튼이 하나면 그 버튼, 확인/취소 상자면 취소(첫 버튼)로 닫아요
+    const close = v => { m.hidden = true; m.innerHTML = ''; m.onclick = null; removeEventListener('keydown', onKey, true); res(v); };
+    const onKey = e => {
+      if (m.hidden) return removeEventListener('keydown', onKey, true);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(buttons[0].value); }
+    };
+    if (m._key) removeEventListener('keydown', m._key, true);
+    m._key = onKey; addEventListener('keydown', onKey, true);
     m.onclick = e => {
       const b = e.target.closest('[data-i]');
-      if (b) { m.hidden = true; m.innerHTML = ''; m.onclick = null; sfx('btn'); res(buttons[+b.dataset.i].value); }
-      else if (e.target === m && buttons.length === 1) { m.hidden = true; m.onclick = null; res(buttons[0].value); }
+      if (b) { sfx('btn'); close(buttons[+b.dataset.i].value); }
+      else if (e.target === m && buttons.length === 1) close(buttons[0].value);
     };
   });
 }

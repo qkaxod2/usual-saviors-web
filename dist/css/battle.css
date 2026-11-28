@@ -66,3 +66,24 @@
 @keyframes cm-life{0%{opacity:0;transform:translateX(-12px)}12%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.cutin *,.cutmini,.cutmini *,.ally.ult::after,.ally .bar.en.full i{animation:none!important}}
 .tlb .bt-round.low{color:var(--warn);font-weight:700}
+
+/* 연출 층: 카드가 다시 그려져도 피해 숫자는 이 층에 남아요 */
+.bt-fx{position:absolute;inset:0;pointer-events:none;z-index:12;overflow:hidden}
+.bt-fx .fxbox{position:absolute}
+.bt-fx .dmg.dl{top:48%;font-size:15px}
+/* 다시 그려진 카드는 남은 시간만큼 피격·돌진 연출을 이어서 재생해요 */
+.hit-anim,.hit-anim .fi,.ally.hit-anim img,.lunge-up,.lunge-down,.heal-anim{animation-delay:var(--fxd,0ms)}
+.ally.heal-anim img{animation:healflash .5s var(--fxd,0ms)}
+@keyframes healflash{0%,35%{filter:brightness(1.25) drop-shadow(0 0 10px rgba(125,255,181,.85))}}
+
+/* 경고 배지는 얼굴을 가리지 않게 카드 윗가장자리로 */
+.ally .inc{top:22px;right:3px;bottom:auto;font-variant-numeric:tabular-nums}
+
+/* 살아 있는 적은 조용히 숨 쉬듯 떠 있어요. 셋이 똑같이 움직이지 않게 박자를 어긋내요 */
+.foe:not(.dead):not(.broken) .fi img{animation:foefloat 3.4s ease-in-out infinite;will-change:transform}
+.foe:nth-child(2):not(.dead):not(.broken) .fi img{animation-duration:3.9s;animation-delay:-1.3s}
+.foe:nth-child(3):not(.dead):not(.broken) .fi img{animation-duration:3.1s;animation-delay:-2.2s}
+.foe:nth-child(4):not(.dead):not(.broken) .fi img{animation-duration:3.6s;animation-delay:-.7s}
+@keyframes foefloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.012)}}
+.fast .foe .fi img{animation:none}
+@media(prefers-reduced-motion:reduce){.foe .fi img,.ally.heal-anim img{animation:none!important}}

@@ -31,9 +31,6 @@ html,body{overflow:hidden;background:#16130f}
 .title .tchar{inset:0 0 0 40%}
 .opening{font-size:20px}
 
-/* ---------- 로비 ---------- */
-  grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:10px}
-
 /* ---------- 사원 목록 / 영입 풀 ---------- */
 .grid{grid-template-columns:repeat(6,1fr);gap:10px}
 

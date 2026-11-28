@@ -14,7 +14,7 @@ addEventListener('resize', fitStage); fitStage();
 async function boot() {
   if (!await loadGame()) return showMissing();
   document.title = G.meta.title || 'Usual Saviors';
-  if (G.meta.accent) document.documentElement.style.setProperty('--ac', G.meta.accent);
+  // game.json의 meta.accent는 옛 네온 색이라 쓰지 않아요. 강조색은 theme.css의 --ac(인장 주홍)를 따라요
   load();
   claim(); setOnKicked(showKicked);
   if (await migrate()) return;
