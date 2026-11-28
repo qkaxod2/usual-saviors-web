@@ -77,7 +77,7 @@ const SCREENS = {
       </div>
       <div class="t-tap"><span>TOUCH TO START</span>화면을 눌러 출근하기</div>
       <div class="t-ver">ver 0.1 · Web</div>
-      <div class="t-copy">오늘도 세상이 무사하다면, 누군가 평소처럼 일했기 때문이다.</div>
+      <div class="t-copy">오늘도 세상이 무사하다면, 누군가 평소처럼 출근했기 때문이다.</div>
     </div>`;
     scr().onclick = async () => {
       sfx('seal'); scr().onclick = null;
