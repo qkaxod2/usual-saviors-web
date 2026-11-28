@@ -77,6 +77,8 @@
 
 /* 경고 배지는 얼굴을 가리지 않게 카드 윗가장자리로 */
 .ally .inc{top:22px;right:3px;bottom:auto;font-variant-numeric:tabular-nums}
+/* 배지가 있으면 상태 태그 줄은 그 아래로 내려 겹치지 않게 */
+.ally .inc~.sts{top:40px}
 
 /* 살아 있는 적은 조용히 숨 쉬듯 떠 있어요. 셋이 똑같이 움직이지 않게 박자를 어긋내요 */
 .foe:not(.dead):not(.broken) .fi img{animation:foefloat 3.4s ease-in-out infinite;will-change:transform}

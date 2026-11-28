@@ -47,7 +47,7 @@ const ICON_NAME = { gems: '신앙 토큰 아이콘', gold: '크레딧 아이콘'
 const ICON_EMO = { gems: '💎', gold: '🪙', exp: '📒', wmat: '⚙️', core: '💠' };
 const ic = k => { const u = libImg('icon', ICON_NAME[k]); return u ? `<img class="ic" src="${u}" alt="">` : ICON_EMO[k]; };
 // 로비의 재화 칩은 눌러서 상점으로 가요 (칩 오른쪽 + 표시)
-const resBar = shop => { const at = shop ? ' data-go="shop" role="button" title="상점"' : ''; return `<div class="res"><span${at}>${ic('gems')} <b>${fmt(S.gems)}</b></span><span${at}>${ic('gold')} <b>${fmt(S.gold)}</b></span></div>`; };
+const resBar = shop => { const at = shop ? ' data-go="shop" role="button" tabindex="0" title="상점" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}"' : ''; return `<div class="res"><span${at}>${ic('gems')} <b>${fmt(S.gems)}</b></span><span${at}>${ic('gold')} <b>${fmt(S.gold)}</b></span></div>`; };
 const header = (title, back = 'lobby') => `<div class="top"><button class="back" data-go="${back}">‹</button><h1>${esc(title)}</h1>${resBar()}</div>`;
 function bind(handlers) {
   scr().onclick = e => {
