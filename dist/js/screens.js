@@ -46,7 +46,8 @@ export function redraw() { if (current !== 'title') refresh(); }
 const ICON_NAME = { gems: '신앙 토큰 아이콘', gold: '크레딧 아이콘', exp: '업무 일지 아이콘', wmat: '에테르 합금 아이콘', core: '존재 증명핵 아이콘' };
 const ICON_EMO = { gems: '💎', gold: '🪙', exp: '📒', wmat: '⚙️', core: '💠' };
 const ic = k => { const u = libImg('icon', ICON_NAME[k]); return u ? `<img class="ic" src="${u}" alt="">` : ICON_EMO[k]; };
-const resBar = () => `<div class="res"><span>${ic('gems')} <b>${fmt(S.gems)}</b></span><span>${ic('gold')} <b>${fmt(S.gold)}</b></span></div>`;
+// 로비의 재화 칩은 눌러서 상점으로 가요 (칩 오른쪽 + 표시)
+const resBar = shop => { const at = shop ? ' data-go="shop" role="button" tabindex="0" title="상점" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click()}"' : ''; return `<div class="res"><span${at}>${ic('gems')} <b>${fmt(S.gems)}</b></span><span${at}>${ic('gold')} <b>${fmt(S.gold)}</b></span></div>`; };
 const header = (title, back = 'lobby') => `<div class="top"><button class="back" data-go="${back}">‹</button><h1>${esc(title)}</h1>${resBar()}</div>`;
 function bind(handlers) {
   scr().onclick = e => {
@@ -100,7 +101,7 @@ const SCREENS = {
       <div class="ltop">
         <div class="lid"><span class="lseal">印</span><div><small>B.E.A.S.T. 림브라운 · 합동접수처 제7분소</small><b>${esc(playerName(S))}${playerName(S) !== T('player') ? ` <em>${esc(T('player'))}</em>` : ''}</b></div></div>
         <div class="lclock" id="lclock"></div>
-        ${resBar()}
+        ${resBar(true)}
       </div>
       <nav class="lside">
         ${[['mail', 'mail', '우편', b.mail], ['missions', 'task', '임무', b.mission], ['shop', 'shop', G.meta.shop?.name || '상점'], ['codex', 'flag', '도감', b.codex], ['records', 'book', '기록'], ['settings', 'gear', '설정']]
@@ -225,7 +226,7 @@ const SCREENS = {
     const t = CHTAB[c.id] || tab;
     const body = {
       info: () => `<div class="card"><div class="stats"><div>HP<b>${fmt(st.hp)}</b></div><div>공격<b>${fmt(st.atk)}</b></div><div>방어<b>${fmt(st.def)}</b></div><div>속도<b>${fmt(st.spd)}</b></div><div>전투력<b>${fmt(power(c, o))}</b></div><div>소속<b style="color:var(--tx)">${esc(c.faction || '-')}</b></div></div></div>
-        <div class="card"><b>${esc(c.skill?.name || '')}</b> <span class="tag">${c.skill?.passive ? '상시 패시브' : `재사용 ${c.skill?.cd ?? '-'}턴`}</span><p class="muted" style="margin:6px 0 0">${esc(c.skill?.desc || '')}</p></div>
+        <div class="card"><b>${esc(c.skill?.name || '')}</b> <span class="tag">${skillBadge(c.skill)}</span><p class="muted" style="margin:6px 0 0">${esc(c.skill?.desc || '')}</p></div>
         <div class="card"><b>${esc(T('weapon'))} · ${esc(c.weapon?.name || '')}</b>${c.weapon && img(c.weapon.id) ? `<img src="${img(c.weapon.id)}" style="width:100%;border-radius:10px;margin-top:6px">` : ''}<p class="muted" style="margin:6px 0 0">${esc(c.weapon?.desc || '')}</p></div>
         <div class="card"><p style="margin:0;font-size:14px;line-height:1.7">${esc(c.profile || '')}</p></div>`,
       grow: () => {
@@ -551,6 +552,14 @@ const SCREENS = {
 };
 let TICK = null;
 const bannerArt = c => img(c.illust?.id) || upper(c) || standing(c);
+// 사원 상세의 스킬 배지: 전투 규칙 그대로 '상시 패시브' 또는 '필살기 · 역할'
+const ULT_ROLE = { aoe: '광역', rend: '광역 · 출혈', curse: '광역 · 공포', dmg: '단일 강타', heal: '치유', mend: '치유 · 반동', shield: '보호막', scale: '보호막 · 공격↑', mark: '조준', buff: '아군 강화', debuff: '매료' };
+function skillBadge(sk) {
+  if (!sk) return '필살기';
+  if (sk.passive) return '상시 패시브';
+  const r = ULT_ROLE[sk.kind || 'dmg'];
+  return r ? `필살기 · ${r}` : '필살기';
+}
 function chMap(ch) { const key = String(ch.title || '').split(':')[0].trim(); const m = (G.lib || []).find(l => l.kind === 'map' && key && l.name.startsWith(key) && img(l.id)); return m ? `<img src="${img(m.id)}" alt="" style="width:100%;height:150px;object-fit:cover;border-radius:12px;margin:4px 0 6px;border:1px solid var(--line)">` : ''; }
 // 로비 배경은 새로 그릴 예정이라, 그 전까지는 자리 표시만 보여요. 이미지가 생기면 false로 바꿔요.
 // 로비 배경: 새벽등대 사무소 (NovelAI V5 → Real-ESRGAN 애니 모델로 확대, 오른쪽 40%는 메뉴 자리)

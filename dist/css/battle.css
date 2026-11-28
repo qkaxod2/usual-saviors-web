@@ -9,8 +9,7 @@
 .tlb .bt-order .oc .ut{font-size:9px;color:#1a1204;background:var(--gold);border-radius:99px;padding:0 5px;margin-left:2px}
 .tlb .bt-order .oc.stun{opacity:.55;border-style:dashed}
 
-/* 명령: 공격 · 역할 스킬 두 칸 */
-.tlb .cmd{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+/* 명령: 힌트 줄 */
 .tlb .cmd .hint{grid-column:1/-1;font-size:10px;color:var(--tx2);text-align:right}
 .tlb .cmd .btn .cost{background:rgba(111,211,255,.25)}
 
@@ -47,7 +46,7 @@
 .cutin .ci-who{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:900;color:var(--cd);background:var(--cc);
   padding:2px 12px 2px 8px;transform:skewX(-14deg);letter-spacing:.08em}
 .cutin .ci-who .el{transform:skewX(14deg)}
-.cutin .ci-txt b{font-family:var(--serif);font-size:34px;font-weight:900;color:#fff;line-height:1.1;padding:3px 16px 5px 12px;
+.cutin .ci-txt b{font-family:var(--serif);font-size:34px;font-weight:900;color:#fff;line-height:1.1;letter-spacing:-.02em;padding:3px 16px 5px 12px;
   background:#05060a;transform:skewX(-14deg) rotate(-4deg);transform-origin:left center;box-shadow:5px 5px 0 var(--cc)}
 .cutin .ci-txt b.long{font-size:26px;white-space:nowrap}
 .cutin .ci-chain{font-size:12px;font-weight:900;color:#1a1204;background:var(--gold);padding:1px 10px;transform:skewX(-14deg);letter-spacing:.1em}
@@ -66,3 +65,26 @@
 @keyframes cm-life{0%{opacity:0;transform:translateX(-12px)}12%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.cutin *,.cutmini,.cutmini *,.ally.ult::after,.ally .bar.en.full i{animation:none!important}}
 .tlb .bt-round.low{color:var(--warn);font-weight:700}
+
+/* 연출 층: 카드가 다시 그려져도 피해 숫자는 이 층에 남아요 */
+.bt-fx{position:absolute;inset:0;pointer-events:none;z-index:12;overflow:hidden}
+.bt-fx .fxbox{position:absolute}
+.bt-fx .dmg.dl{top:48%;font-size:15px}
+/* 다시 그려진 카드는 남은 시간만큼 피격·돌진 연출을 이어서 재생해요 */
+.hit-anim,.hit-anim .fi,.ally.hit-anim img,.lunge-up,.lunge-down,.heal-anim{animation-delay:var(--fxd,0ms)}
+.ally.heal-anim img{animation:healflash .5s var(--fxd,0ms)}
+@keyframes healflash{0%,35%{filter:brightness(1.25) drop-shadow(0 0 10px rgba(125,255,181,.85))}}
+
+/* 경고 배지는 얼굴을 가리지 않게 카드 윗가장자리로 */
+.ally .inc{top:22px;right:3px;bottom:auto;font-variant-numeric:tabular-nums}
+/* 배지가 있으면 상태 태그 줄은 그 아래로 내려 겹치지 않게 */
+.ally .inc~.sts{top:40px}
+
+/* 살아 있는 적은 조용히 숨 쉬듯 떠 있어요. 셋이 똑같이 움직이지 않게 박자를 어긋내요 */
+.foe:not(.dead):not(.broken) .fi img{animation:foefloat 3.4s ease-in-out infinite;will-change:transform}
+.foe:nth-child(2):not(.dead):not(.broken) .fi img{animation-duration:3.9s;animation-delay:-1.3s}
+.foe:nth-child(3):not(.dead):not(.broken) .fi img{animation-duration:3.1s;animation-delay:-2.2s}
+.foe:nth-child(4):not(.dead):not(.broken) .fi img{animation-duration:3.6s;animation-delay:-.7s}
+@keyframes foefloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.012)}}
+.fast .foe .fi img{animation:none}
+@media(prefers-reduced-motion:reduce){.foe .fi img,.ally.heal-anim img{animation:none!important}}

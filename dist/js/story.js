@@ -62,13 +62,26 @@ export function playStory(title, script) {
       clearTimeout(st.autoT); clearInterval(st.timer);
       ov.hidden = true; ov.innerHTML = ''; done();
     };
+    // 스탠딩 교체: 앞 그림은 그 크기 그대로 겹쳐 두고 흐리게 빼요
+    const swapImg = (box, u) => {
+      const old = box.querySelector('img:not(.out)');
+      box.querySelectorAll('img.out').forEach(x => x.remove());
+      if (old && old.complete && old.naturalWidth && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const k = box.getBoundingClientRect().height / (box.offsetHeight || 1) || 1;
+        old.style.height = (old.getBoundingClientRect().height / k).toFixed(1) + 'px';
+        old.style.marginBottom = getComputedStyle(old).marginBottom;
+        old.classList.add('out'); setTimeout(() => old.remove(), 240);
+      } else old?.remove();
+      box.querySelectorAll(':scope > :not(img.out)').forEach(x => x.remove());
+      if (u) box.insertAdjacentHTML('beforeend', `<img src="${u}" alt="">`);
+    };
     const showChar = (c, face) => {
       const box = el('vnChar');
       if (!c) { box.style.opacity = box.dataset.id ? '.35' : '0'; return; }
-      if (c.npc) { box.style.opacity = '1'; box.className = 'vn-char'; if (box.dataset.id !== 'npc:' + c.npc) { box.dataset.id = 'npc:' + c.npc; box.innerHTML = `<img src="${c.url}" alt="">`; } return; }
+      if (c.npc) { box.style.opacity = '1'; box.className = 'vn-char'; if (box.dataset.id !== 'npc:' + c.npc) { box.dataset.id = 'npc:' + c.npc; swapImg(box, c.url); } return; }
       const u = charImg(c, face); const isUp = !!(c.upper && img(c.upper.id) && !face);
       box.style.opacity = '1'; box.className = 'vn-char' + (isUp ? '' : ' up');
-      if (box.dataset.id !== c.id + face) { box.dataset.id = c.id + face; box.innerHTML = u ? `<img src="${u}" alt="">` : ''; }
+      if (box.dataset.id !== c.id + face) { box.dataset.id = c.id + face; swapImg(box, u); }
     };
     const type = (text, cls) => {
       const t = el('vnText'); t.className = 'vn-text ' + (cls || ''); st.full = text; st.typing = true; el('vnNext').hidden = true;
