@@ -5,6 +5,22 @@
 
 .lobby{--ease:cubic-bezier(.22,1,.36,1)}
 
+/* ---------- 기본 배치 (예전 style.css 로비 규칙 중 지금 쓰는 것만 옮김) ---------- */
+.lobby{position:absolute;inset:0;overflow:hidden}
+.lobby .lbg{position:absolute;inset:-4%;background-size:cover;background-position:center;animation:drift 30s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(-2%,-1%) scale(1.03)}}
+.lobby .lch{position:absolute;bottom:0;display:flex;justify-content:center;align-items:flex-end;pointer-events:none}
+@keyframes breath{50%{transform:scale(1.008) translateY(-2px)}}
+@keyframes flinch{0%{transform:none}20%{transform:translateY(4px) scale(.985) rotate(-1.2deg)}45%{transform:translateX(-5px) rotate(1deg)}70%{transform:translateX(3px)}100%{transform:none}}
+/* 그림과 터치 영역은 같은 비율의 틀 하나를 함께 써요 (숨쉬기 애니메이션 포함) */
+.lobby .lfigure{position:relative;flex:none;visibility:visible;animation:breath 5s ease-in-out infinite;transform-origin:50% 100%}
+.lobby .lfigure img{display:block;width:100%;height:100%;max-width:none;object-fit:fill;animation:none;pointer-events:none}
+.lobby .lfigure .hit{position:absolute;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.lobby .lfigure .hit.chest{z-index:2}
+.lobby .lfigure.flinch{animation:flinch .45s ease-out,breath 5s ease-in-out .45s infinite}
+@media(prefers-reduced-motion:reduce){.lobby .lfigure,.lobby .lfigure.flinch{animation:none}}
+
+
 /* 배경: 천천히 흐르는 사진 + 오른쪽 종이 패널 + 아래쪽 그림자 */
 .lobby .lbg{filter:saturate(.92)}
 .lobby::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;background:
@@ -50,17 +66,21 @@
 .lid{display:flex;align-items:center;gap:8px}
 .lseal{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--stamp);color:#fff;
   font:900 13px var(--serif);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
-.lid small{display:block;font-size:8.5px;letter-spacing:.06em;color:rgba(255,255,255,.6);line-height:1.3}
+.lid small{display:block;font:500 8.5px var(--mono);letter-spacing:.08em;color:rgba(255,255,255,.6);line-height:1.3}
 .lid b{font:900 14px var(--serif);color:#fff;letter-spacing:.04em}
-.lid b em{font:500 11px "Noto Sans KR",sans-serif;font-style:normal;color:#f2b8ad;margin-left:2px}
+.lid b em{font:500 11px var(--sans);font-style:normal;color:#f2b8ad;margin-left:2px}
 .lclock{margin-left:auto;color:#fff;display:flex;align-items:baseline;gap:6px;line-height:1}
-.lclock b{font:700 17px var(--serif);letter-spacing:.03em}
-.lclock b i{font-style:normal;color:var(--stamp);animation:blink 2s steps(1) infinite}
-.lclock span{font-size:9px;letter-spacing:.06em;color:rgba(255,255,255,.6);white-space:nowrap}
+.lclock b{font:700 19px var(--en-serif);letter-spacing:.02em;font-variant-numeric:tabular-nums lining-nums}
+.lclock b i{font-style:normal;color:var(--stamp);display:inline-block;margin:0 1px;animation:lcolon 2s ease-in-out infinite}
+@keyframes lcolon{0%,100%{opacity:1}50%{opacity:.25}}
+.lclock span{font:500 9px var(--mono);letter-spacing:.06em;color:rgba(255,255,255,.6);white-space:nowrap}
 .ltop .res{display:flex;gap:8px;margin-left:14px}
 .ltop .res span{display:flex;align-items:center;gap:4px;height:24px;padding:2px 3px 2px 8px;border-radius:999px;
   background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.18);box-shadow:none;color:#fff}
-.ltop .res span b{font:700 12.5px var(--serif);color:#fff;min-width:46px;text-align:right}
+.ltop .res span{cursor:pointer;transition:background .2s ease,border-color .2s ease}
+.ltop .res span:hover{background:rgba(0,0,0,.5);border-color:rgba(255,255,255,.35)}
+.ltop .res span:active{transform:scale(.97)}
+.ltop .res span b{font:500 12.5px var(--mono);color:#fff;min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
 .ltop .res span::after{content:"+";display:grid;place-items:center;width:17px;height:17px;border-radius:50%;margin-left:2px;
   background:var(--stamp);color:#fff;font:700 13px/1 sans-serif}
 
@@ -86,11 +106,11 @@
 .lmenu .lm-main::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;transform:skewX(-20deg);
   background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);animation:lshine 5.5s var(--ease) infinite 1.2s}
 @keyframes lshine{0%{left:-60%}35%,100%{left:130%}}
-.lmenu .lm-main small{position:relative;display:block;font-size:10px;letter-spacing:.32em;opacity:.7}
-.lmenu .lm-main b{position:relative;display:block;font:900 34px/1.15 var(--serif);letter-spacing:.06em;margin:2px 0 4px}
+.lmenu .lm-main small{position:relative;display:block;font:600 12px var(--en-serif);letter-spacing:.32em;opacity:.75}
+.lmenu .lm-main b{position:relative;display:block;font:700 34px/1.15 var(--serif);letter-spacing:.02em;margin:2px 0 4px}
 .lmenu .lm-main span{position:relative;display:block;font-size:12px;opacity:.85;padding-right:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lmenu .lm-main span::before{content:"NEXT  ";font-size:9.5px;letter-spacing:.2em;color:#f2b8ad}
-.lmenu .lm-go{position:absolute;right:16px;bottom:16px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+.lmenu .lm-main span::before{content:"NEXT";font:500 9px var(--mono);letter-spacing:.2em;color:#f2b8ad;margin-right:8px;vertical-align:1px}
+.lmenu .lm-go{font-style:normal;position:absolute;right:16px;bottom:16px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
   border:1px solid rgba(255,255,255,.45);transition:transform .35s var(--ease),background .35s var(--ease)}
 .lmenu .lm-go svg{width:18px;height:18px}
 .lmenu .lm-main:hover{transform:translateY(-2px);box-shadow:0 18px 34px -14px rgba(20,30,50,.85),0 1px 0 rgba(255,255,255,.12) inset}
@@ -102,10 +122,10 @@
   border-bottom:1px solid rgba(43,38,32,.12);transition:background .3s var(--ease),padding .3s var(--ease)}
 .lmenu .lm-row:first-of-type{border-top:1px solid rgba(43,38,32,.12)}
 .lmenu .lm-row::before{content:"";position:absolute;left:0;top:22%;bottom:22%;width:3px;border-radius:2px;background:var(--stamp);transform:scaleY(0);transition:transform .3s var(--ease)}
-.lmenu .lm-row em{font:700 11px var(--serif);font-style:normal;color:var(--stamp);width:16px;opacity:.85}
+.lmenu .lm-row em{font:500 11px var(--mono);font-style:normal;color:var(--stamp);width:16px;opacity:.85}
 .lmenu .lm-row svg{width:22px;height:22px;color:var(--navy);flex:none}
 .lmenu .lm-row b{font-size:17px;font-weight:700;letter-spacing:.02em}
-.lmenu .lm-row small{margin-left:auto;font-size:9.5px;letter-spacing:.24em;color:var(--tx2);transition:color .3s var(--ease),transform .3s var(--ease)}
+.lmenu .lm-row small{margin-left:auto;font:600 11px var(--en-serif);letter-spacing:.24em;color:var(--tx2);transition:color .3s var(--ease),transform .3s var(--ease)}
 .lmenu .lm-row:hover{background:rgba(255,253,248,.7);padding-left:22px}
 .lmenu .lm-row:hover::before{transform:scaleY(1)}
 .lmenu .lm-row:hover small{color:var(--stamp);transform:translateX(-3px)}
@@ -118,7 +138,7 @@
 .bubble{position:absolute;left:28px;right:auto;bottom:28px;z-index:3;max-width:44%;padding:12px 18px 13px;border:0;border-radius:3px;
   background:rgba(255,253,248,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--ink);font-size:14.5px;line-height:1.65;
   box-shadow:0 14px 30px -14px rgba(20,16,12,.6);border-left:3px solid var(--stamp);animation:lbub .45s var(--ease)}
-.bubble b{display:block;color:var(--stamp);font:700 11px "Noto Sans KR",sans-serif;letter-spacing:.14em;margin-bottom:3px}
+.bubble b{display:block;color:var(--stamp);font:700 11px var(--sans);letter-spacing:.14em;margin-bottom:3px}
 @keyframes lbub{from{opacity:0;transform:translateY(10px)}}
 
 /* ---------- 들어올 때 ---------- */
@@ -132,5 +152,6 @@
 
 @media(prefers-reduced-motion:reduce){
   .lsweep,.ldust,.lm-main::after{display:none}
+  .lclock b i{animation:none}
   .lobby .lch,.ltop,.lside,.lmenu>*,.bubble{animation:none}
 }

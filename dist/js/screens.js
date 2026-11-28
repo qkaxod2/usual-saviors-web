@@ -46,7 +46,8 @@ export function redraw() { if (current !== 'title') refresh(); }
 const ICON_NAME = { gems: '신앙 토큰 아이콘', gold: '크레딧 아이콘', exp: '업무 일지 아이콘', wmat: '에테르 합금 아이콘', core: '존재 증명핵 아이콘' };
 const ICON_EMO = { gems: '💎', gold: '🪙', exp: '📒', wmat: '⚙️', core: '💠' };
 const ic = k => { const u = libImg('icon', ICON_NAME[k]); return u ? `<img class="ic" src="${u}" alt="">` : ICON_EMO[k]; };
-const resBar = () => `<div class="res"><span>${ic('gems')} <b>${fmt(S.gems)}</b></span><span>${ic('gold')} <b>${fmt(S.gold)}</b></span></div>`;
+// 로비의 재화 칩은 눌러서 상점으로 가요 (칩 오른쪽 + 표시)
+const resBar = shop => { const at = shop ? ' data-go="shop" role="button" title="상점"' : ''; return `<div class="res"><span${at}>${ic('gems')} <b>${fmt(S.gems)}</b></span><span${at}>${ic('gold')} <b>${fmt(S.gold)}</b></span></div>`; };
 const header = (title, back = 'lobby') => `<div class="top"><button class="back" data-go="${back}">‹</button><h1>${esc(title)}</h1>${resBar()}</div>`;
 function bind(handlers) {
   scr().onclick = e => {
@@ -100,7 +101,7 @@ const SCREENS = {
       <div class="ltop">
         <div class="lid"><span class="lseal">印</span><div><small>B.E.A.S.T. 림브라운 · 합동접수처 제7분소</small><b>${esc(playerName(S))}${playerName(S) !== T('player') ? ` <em>${esc(T('player'))}</em>` : ''}</b></div></div>
         <div class="lclock" id="lclock"></div>
-        ${resBar()}
+        ${resBar(true)}
       </div>
       <nav class="lside">
         ${[['mail', 'mail', '우편', b.mail], ['missions', 'task', '임무', b.mission], ['shop', 'shop', G.meta.shop?.name || '상점'], ['codex', 'flag', '도감', b.codex], ['records', 'book', '기록'], ['settings', 'gear', '설정']]
