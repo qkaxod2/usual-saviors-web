@@ -43,6 +43,11 @@ export const standing = c => img(c.id);
 export const upper = c => img(c.upper?.id) || img(c.id);
 // 카드·아바타처럼 작게 보이는 곳은 원본 대신 썸네일을 써요 (큰 원본을 스크롤마다 줄이면 버벅여요)
 export const small = c => { const id = img(c.upper?.id) ? c.upper.id : c.id; return TH[id] || img(id); };
+// 메신저·파견·상점의 동그란 아바타: 얼굴 전용 그림(av_캐릭터id)이 있으면 그걸, 없으면 상반신 썸네일을 잘라 써요
+export const face = c => img('av_' + c.id);
+// 메신저 프로필 사진: 캐릭터가 직접 고른 프사(pf_캐릭터id)가 있으면 그걸, 없으면 얼굴 아바타를 써요
+export const pfImg = c => img('pf_' + c.id) ? `<img class="face" src="${img('pf_' + c.id)}" alt="">` : avImg(c);
+export const avImg = c => face(c) ? `<img class="face" src="${face(c)}" alt="">` : small(c) ? `<img src="${small(c)}" alt="">` : '';
 // 속성 세 갈래: 신앙 → 망각 → 해석 → 신앙 (앞이 뒤에 강해요)
 export const elems = () => (G.meta.elems && G.meta.elems.length ? G.meta.elems : [{ n: '신앙' }, { n: '망각' }, { n: '해석' }]).map(e => e.n);
 export const roleName = r => (G.meta.roles && G.meta.roles[r]) || r;
