@@ -191,6 +191,7 @@ img{user-select:none;-webkit-user-drag:none}
 .thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:var(--panel);border:1px solid var(--line);margin:6px 0;width:100%;text-align:left;position:relative}
 .av{width:46px;height:46px;border-radius:50%;overflow:hidden;flex:0 0 46px;background:#1c2436}
 .av img{width:100%;height:100%;object-fit:cover;object-position:50% 8%;transform:scale(1.8);transform-origin:50% 12%}
+.av img.face{object-position:50% 50%;transform:none}
 .chat{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .chat .msg{font-size:14px;max-width:78%}
 .chat .row{align-items:flex-end}
