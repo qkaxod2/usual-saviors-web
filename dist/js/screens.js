@@ -700,7 +700,8 @@ async function playThread(t, c) {
   const replay = S.threads[t.id]?.done;
   for (const L of lines) {
     if (!alive || !$('#chat')) return;
-    if (L.cond && L.cond !== pick) continue;
+    // 분기 안에 넣은 선택지를 건너뛰면 그 선택지의 답장도 함께 건너뛰어요
+    if (L.cond && L.cond !== pick) { if (L.type === 'choice') pick = -1; continue; }
     if (L.type === 'choice') {
       const v = await new Promise(r => {
         ch.innerHTML = L.opts.map((o, i) => `<button data-c="${i + 1}">${esc(fill(o, S))}</button>`).join('');
