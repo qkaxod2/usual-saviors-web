@@ -1,713 +1,738 @@
-// 전투: 타임라인 턴제
-// - 속도가 빠를수록 타임라인에서 차례가 자주 와요 (라운드 없음)
-// - 내 차례: 공격(업무 포인트 +1) 또는 역할 스킬(포인트 소모)
-// - 필살기: 캐릭터마다 게이지가 따로 차요. 다 차면 카드를 눌러 적 차례 중간에도 끼어들고, 컷인이 나와요
-// - 흐트러짐: 게이지를 다 깎으면 타임라인에서 뒤로 밀리고, 모으던 힘이 흩어지고, 받는 피해가 늘어요
+// 전투: 2D 횡스크롤 실시간 SD 픽셀 풀오토 배틀러 + 관리관 「存」 인장 개입
+// - 기존 runBattle(opt) API 100% 호환: Promise<{ win, rounds, why, alive }>
+// - 4인 SD 픽셀 스쿼드가 실시간으로 자동 이동·공격·스킬·투사체 교전 (15~25초 컷)
+// - 기본 AUTO ON + x1 / x2 / x3 배속 지원, 원할 때 하단 카드 1탭 필살기 & 「存」 인장 결재 개입
 import { $, esc, sfx, bgm, sleep, rand, pick, confirmBox } from './util.js';
-import { G, img, libImg, upper, small, standing, elemMult, bgCss, roleName } from './data.js';
+import { G, libImg, upper, small, standing, elemMult, bgCss } from './data.js';
 import { S, stats, save } from './state.js';
 
 const n0 = n => Math.round(n).toLocaleString('ko-KR');
-const FOE_ICON = ['👾', '🕷️', '⚙️', '🦇', '👁️', '🌀', '🐺', '💀'];
-const foeIcon = n => { let h = 0; for (const ch of n) h = (h * 7 + ch.charCodeAt(0)) % 997; return FOE_ICON[h % FOE_ICON.length]; };
+const SPEED_MULT = { 1: 1, 2: 1.75, 3: 2.8 };
+const ULT_MAX = 100;
+const STAMP_MAX = 100;
 
-// 역할 스킬: 차례에 업무 포인트를 써서 쓰는 기술. 캐릭터 고유 스킬은 필살기가 돼요
-const ROLE_SK = {
-  atk: { name: '집중 타격', cost: 2, kind: 'strike', desc: '단일 대상 강한 피해 · 흐트러짐 -2' },
-  def: { name: '막아서기', cost: 2, kind: 'cover', desc: '2턴 도발 · 자신에게 보호막' },
-  sup: { name: '업무 지원', cost: 1, kind: 'assist', desc: '가장 다친 아군 회복 · 행동 30% 당기기' },
+// 근접 돌진형 vs 원거리 투사체형 구분
+const MELEE_IDS = new Set(['5zvh4iqz', 'wapg2t2s', 'am2t6k8s', 'hadi261011', 'garm261014']);
+const PROJ_COLOR = {
+  hk7c2a9t: ['#ffe27a', '#b0e0ff'], vfxeutvu: ['#fff099', '#ffffff'], kz9n4h2a: ['#ffaa44', '#ffe088'],
+  al8c3e5x: ['#b87cff', '#66d9ff'], er4l7a1z: ['#ffe680', '#ffffff'], zm5e1l4r: ['#c47aff', '#ff6699'],
+  hz3x8m2q: ['#66e0ff', '#d8f8ff'], bart261011: ['#ff88c2', '#ffd6ea'], makina261011: ['#60e6ff', '#ffe066'],
+  xiao261011: ['#ff5a4e', '#ffd466'], cululu261012: ['#b8ecff', '#fff6cc'], mirkalla261013: ['#d6334c', '#ff7a8a'],
+  shun261016: ['#a855f7', '#e11d48'], otina261016: ['#ffd466', '#92dac6'],
 };
-const SP_MAX = 5, SP_START = 3;
-const ULT_MAX = 100, ULT_START = 35;
-const GAIN = { atk: 25, sk: 30, hit: 10, kill: 10 }; // 필살기 게이지가 차는 양
-const BREAK_TAKEN = 1.5;    // 흐트러진 적이 받는 피해
-const BREAK_DELAY = 0.5;    // 흐트러지면 타임라인에서 밀리는 정도(한 차례 간격 대비)
-const LOW_HP = 0.5;         // 청소부가 노리는 '끝나 가는' 체력
-const SPEED = { 1: 2, 2: 4, 3: 5 };
-const TL_SHOW = 8;          // 타임라인에 보여 줄 차례 수
-const gap = u => 10000 / Math.max(30, u.spd); // 한 차례 간격 (속도 100 → 100)
+const ELEM_COL = { '신앙': '#f2c14e', '망각': '#a27cff', '해석': '#4fc3ff' };
 
-// 적 행동 패턴. 이름표(ai)가 없으면 보스는 boss, 나머지는 basic이에요.
-// seq를 차례대로 돌고, charge(힘 모으기) 다음 차례는 반드시 smash(강타)예요.
-const AI = {
-  basic: { tough: 3, seq: ['atk', 'atk', 'charge'] },
-  boss: { tough: 5, seq: ['atk', 'charge', 'aoe'] },
-  // 청소부: 끝나 가는 냄새(체력이 낮은 아군)만 쫓고(도발 무시), 보호막째 갉아먹어요
-  swarm: { tough: 3, seq: ['atk', 'atk', 'gnaw'], hunt: true },
-  // 청소부 킹: 베어도 재처럼 다시 모여요. 흐트러지면 머리 뒤 '빈자리'가 드러나요
-  king: { tough: 6, seq: ['atk', 'charge', 'aoe', 'call'], regen: 0.02, breakTaken: 2, call: '청소부' },
-};
-const INTENT = {
-  atk: { mult: 1, name: '공격', icon: '⚔' },
-  gnaw: { mult: 1.2, name: '갉아먹기', icon: '🦷', pierce: true, note: '보호막 무시' },
-  smash: { mult: 2.1, name: '강타', icon: '💢' },
-  aoe: { mult: 0.7, name: '광역 공격', icon: '💥', all: true },
-  charge: { name: '힘 모으기', icon: '⚡', note: '다음 차례 강타 · 흐트러뜨리면 취소' },
-  call: { name: '무리 부르기', icon: '📣' },
-};
-
-function makeAlly(c) {
-  const s = stats(c);
-  const ult = c.skill || { kind: 'dmg', power: 1.5, name: '필살기' };
-  const rsk = ROLE_SK[c.role] || ROLE_SK.atk;
-  // 상시 패시브: 필살기 게이지 없이 전투 내내 효과가 켜져 있어요
-  const pas = ult.passive ? ult : null;
-  return { side: 'a', c, name: c.name, elem: c.elem, role: c.role, ...s, mhp: s.hp, ult, rsk, pas, cost: rsk.cost, en: pas ? 0 : ULT_START, shield: 0, buf: 0, bufT: 0, shT: 0, tauntT: 0, av: 0 };
+// 스프라이트 시트 매니페스트 & 이미지 캐시 (최초 1회 로드)
+let _spriteMeta = null;
+const _spriteImgs = new Map();
+async function loadSprites(charIds) {
+  if (!_spriteMeta) {
+    try {
+      const r = await fetch('data/sprites.json');
+      if (r.ok) _spriteMeta = await r.json();
+      else _spriteMeta = {};
+    } catch { _spriteMeta = {}; }
+  }
+  await Promise.all(charIds.map(id => {
+    const m = _spriteMeta[id];
+    if (!m || _spriteImgs.has(id)) return Promise.resolve();
+    return new Promise(res => {
+      const im = new Image();
+      im.onload = () => { _spriteImgs.set(id, im); res(); };
+      im.onerror = () => res();
+      im.src = m.sheet;
+    });
+  }));
 }
-// 데이터에 ai가 없어도 이야기 에너미는 제 패턴을 쓰게 해요
-const NAME_AI = { '청소부': 'swarm', '청소부 킹': 'king' };
-function makeFoe(e, scale) {
-  const k = scale || 1;
-  const ai = AI[e.ai] ? e.ai : NAME_AI[e.name] || (e.boss ? 'boss' : 'basic');
-  const tough = e.tough || AI[ai].tough;
-  return { side: 'e', src: e, name: e.name, elem: e.elem, boss: !!e.boss, ai, hp: Math.round(e.hp * k), mhp: Math.round(e.hp * k), atk: Math.round(e.atk * Math.sqrt(k)), def: Math.round(e.def * Math.sqrt(k)), spd: e.spd || 100, turn: 0, buf: 0, bufT: 0, mark: 0, markT: 0, bleed: 0, bleedT: 0, bleedSrc: null, shield: 0, tough, mtough: tough, broken: false, intent: null, av: 0 };
-}
-// 컷인용 상반신과 얼굴 위치: cut.x·y = 두 눈 사이(이미지 비율), cut.w = 얼굴 폭, cut.ar = 가로/세로
+
+// 컷인 헬퍼 (기존 페르소나식 눈 띠 컷인 유지)
 const CUT0 = { x: .5, y: .28, w: .3, ar: .684 };
 const cutArt = c => upper(c) || standing(c);
-// 얼굴 폭을 fw px로 맞추고 눈 사이를 (cx, cy)에 오도록 그림을 놓아요
 const cutPos = (cut, fw, cx, cy) => {
   const w = fw / cut.w, h = w / cut.ar;
   return `width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;left:${(cx - cut.x * w).toFixed(1)}px;top:${(cy - cut.y * h).toFixed(1)}px`;
 };
 
-// opt: {title, bg, enemies, squad(chars), scale, music, limit(제한 차례 수, 넘기면 패배)}
+const NAME_AI = { '청소부': 'swarm', '청소부 킹': 'king' };
+
+function makeAlly(c, idx, total) {
+  const s = stats(c);
+  const ult = c.skill || { kind: 'dmg', power: 1.6, name: '필살기' };
+  const pas = ult.passive ? ult : null;
+  const melee = MELEE_IDS.has(c.id);
+  const roleX = c.role === 'def' ? 355 : (melee ? 305 : (c.role === 'sup' ? 195 : 245));
+  const laneY = 338 + (idx - (total - 1) / 2) * 32;
+  return {
+    side: 'a', id: c.id, c, name: c.name, label: c.name, elem: c.elem, role: c.role,
+    melee, ...s, mhp: s.hp, ult, pas,
+    en: pas ? 0 : 40, shield: 0, buf: 0, bufT: 0, tauntT: 0,
+    x: -70 - idx * 45, y: laneY, homeX: roleX - idx * 14, homeY: laneY,
+    state: 'walk', stT: 0, cd: rand(0.25, 0.7), flashT: 0, kbX: 0, hopT: idx * 0.4,
+    lungeX: 0, lungeY: 0,
+  };
+}
+
+function makeFoe(e, idx, total, scale) {
+  const k = scale || 1;
+  const ai = e.ai || NAME_AI[e.name] || (e.boss ? 'boss' : 'basic');
+  const tough = e.tough || (e.boss ? 6 : 3);
+  const homeX = e.boss ? 740 : 650 + (idx % 2) * 75 + Math.floor(idx / 2) * 40;
+  const laneY = 342 + (idx - (total - 1) / 2) * 34;
+  return {
+    side: 'e', src: e, name: e.name, label: e.name, elem: e.elem || '망각',
+    boss: !!e.boss, ai,
+    hp: Math.round(e.hp * k), mhp: Math.round(e.hp * k),
+    atk: Math.round(e.atk * Math.sqrt(k)), def: Math.round(e.def * Math.sqrt(k)),
+    spd: e.spd || 100,
+    tough, mtough: tough, broken: false, breakT: 0,
+    buf: 0, bufT: 0, mark: 0, markT: 0, bleed: 0, bleedT: 0, bleedTick: 0,
+    x: 1030 + idx * 55, y: laneY, homeX, homeY: laneY,
+    state: 'walk', stT: 0, cd: rand(0.9, 1.5), flashT: 0, kbX: 0, hopT: idx * 0.6,
+    lungeX: 0, lungeY: 0, img: null,
+  };
+}
+
+// 픽셀 적(청소부 / 청소부 킹 / 일반 이형) 프로시저럴 도트 렌더러 (이미지가 없을 때 사용)
+function drawPixelFoe(ctx, u, t) {
+  const s = u.boss ? 2.4 : 1.55;
+  ctx.save();
+  ctx.translate(u.x + u.kbX + u.lungeX, u.y + u.lungeY);
+  const bob = Math.sin(t * 7 + u.hopT) * 2.5;
+  ctx.scale(s, s);
+  const flash = u.flashT > 0;
+  const bodyCol = flash ? '#ffffff' : (u.ai === 'king' ? '#6c7282' : (u.ai === 'swarm' ? '#7e8494' : '#6c5a8a'));
+  const darkCol = flash ? '#ffe0e0' : '#262230';
+  const segCol  = flash ? '#ffffff' : (u.ai === 'king' ? '#505666' : '#5e6474');
+
+  // 다리(꿈틀거림)
+  ctx.fillStyle = darkCol;
+  for (let i = -2; i <= 2; i++) {
+    const legOff = Math.sin(t * 16 + i * 1.4) * 2;
+    ctx.fillRect(i * 6 - 1, -4 + legOff, 2, 5);
+  }
+  // 몸통 마디 (좀벌레/이형 실루엣)
+  ctx.fillStyle = darkCol;
+  ctx.fillRect(-20, -18 + bob, 40, 16);
+  ctx.fillStyle = bodyCol;
+  ctx.fillRect(-18, -16 + bob, 36, 12);
+  ctx.fillStyle = segCol;
+  for (let sx = -10; sx <= 10; sx += 7) ctx.fillRect(sx, -16 + bob, 2, 12);
+  // 턱 & 더듬이 (왼쪽을 향해 아군을 봄)
+  ctx.fillStyle = darkCol;
+  ctx.fillRect(-24, -12 + bob, 5, 4);
+  ctx.fillRect(-28, -18 + bob + Math.sin(t * 12) * 1.5, 8, 2);
+  ctx.fillRect(-26, -8 + bob - Math.sin(t * 12) * 1.5, 6, 2);
+  // 청소부 킹 전용: 머리 뒤 '빈자리' 약점 (브레이크 시 붉게 빛남)
+  if (u.boss) {
+    ctx.fillStyle = u.broken ? '#ff5c6c' : '#2a2434';
+    ctx.fillRect(-12, -14 + bob, 6, 6);
+    if (u.broken) {
+      ctx.fillStyle = '#fff0f2';
+      ctx.fillRect(-10, -12 + bob, 2, 2);
+    }
+  }
+  ctx.restore();
+}
+
+// opt: { title, bg, enemies, squad(chars), scale, music, limit }
 export function runBattle(opt) {
-  return new Promise(resolve => {
-    const A = opt.squad.map(makeAlly), E = opt.enemies.map(e => makeFoe(e, opt.scale));
-    // 같은 이름의 적이 여럿이면 A, B, C를 붙여 로그에서 구분해요
-    const seen = {};
-    const labelFoe = e => { seen[e.name] = (seen[e.name] || 0) + 1; e.label = e.name + ' ' + 'ABCDEFGH'[seen[e.name] - 1]; };
+  return new Promise(async resolve => {
+    const A = opt.squad.map((c, i) => makeAlly(c, i, opt.squad.length));
+    const E = opt.enemies.map((e, i) => makeFoe(e, i, opt.enemies.length, opt.scale));
     const cnt = {}; E.forEach(e => { cnt[e.name] = (cnt[e.name] || 0) + 1; });
-    E.forEach(e => { if (cnt[e.name] > 1) labelFoe(e); else e.label = e.name; });
-    A.forEach(a => { a.label = a.name; });
-    // 처음 자리: 속도대로, 약간씩 흔들어서
-    [...A, ...E].forEach(u => { u.av = gap(u) * rand(0.35, 0.6); });
+    const seen = {};
+    E.forEach(e => {
+      if (cnt[e.name] > 1) { seen[e.name] = (seen[e.name] || 0) + 1; e.label = `${e.name} ${'ABCDEFGH'[seen[e.name] - 1]}`; }
+      const u = libImg('enemy', e.name);
+      if (u) { const im = new Image(); im.onload = () => { e.img = im; }; im.src = u; }
+    });
+
+    await loadSprites(A.map(a => a.id));
+
     const ov = $('#ov'); ov.hidden = false;
-    let auto = !!S.settings.auto, speed = SPEED[S.settings.speed] ? S.settings.speed : 1, over = false, waiting = null, target = null, turns = 0, cur = null, acting = null;
-    let sp = SP_START, called = 0, ulting = false;
-    const ultQ = [];
-    const maxCall = Math.max(0, Math.min(2, A.length - 1)); // 편성이 적으면 무리도 덜 불러요
-    const logs = [];
+    // 기본값: 조작 최소화를 위해 auto 기본 ON (유저가 명시적으로 끈 적 없으면 true)
+    let auto = S.settings.auto !== false;
+    let speed = SPEED_MULT[S.settings.speed] ? S.settings.speed : 2;
+    let over = false, elapsed = 0, stampEn = 45, shakeT = 0, stampFxT = 0, cutinBusy = false;
+    const limitSec = opt.limit ? Math.max(25, Math.round(opt.limit * 1.8)) : 0;
+
+    const particles = [];
+    const projs = [];
+    const floats = [];
+
     bgm(opt.music || (E.some(e => e.boss) ? (G.prog?.scene?.boss || '보스전') : (G.prog?.scene?.battle || '전투')));
-    ov.innerHTML = `<div class="battle tlb ${speed === 3 ? 'fast' : ''}" style='${bgCss(opt.bg)}'>
-      <div class="bt-top"><button class="back" id="btRun">후퇴</button><span class="ttl">${esc(opt.title || '')}</span><span class="bt-round" id="btRound"></span>
-        <button class="btn sub sm" id="btSpd">x${SPEED[speed]}</button><button class="btn sub sm ${auto ? 'on' : ''}" id="btAuto">${auto ? '자동 ON' : '자동 OFF'}</button></div>
-      <div class="bt-order" id="btOrder"></div>
-      <div class="foes" id="foes"></div>
+
+    ov.innerHTML = `<div class="battle pxb ${speed === 3 ? 'fast' : ''}" style='${bgCss(opt.bg)}'>
+      <div class="bt-top">
+        <button class="back" id="btRun">후퇴</button>
+        <span class="ttl">${esc(opt.title || '')}</span>
+        <span class="bt-round" id="btTimer">00:00</span>
+        <button class="btn sub sm" id="btSpd">x${speed}</button>
+        <button class="btn sub sm ${auto ? 'on' : ''}" id="btAuto">${auto ? 'AUTO ON' : 'AUTO OFF'}</button>
+      </div>
+      <canvas id="btCanvas" width="960" height="540"></canvas>
       <div class="bt-banner" id="btBanner"></div>
-      <div class="allies" id="allies"></div>
-      <div class="bt-side"><div class="blog" id="blog"></div><div class="bt-sp" id="btSp"></div><div class="cmd" id="cmd"></div></div>
-      <div class="bt-fx" id="btFx"></div>
-      <div class="cutin" id="cutin"></div></div>`;
-    const fast = () => speed === 3;
-    const W = ms => sleep(ms / SPEED[speed] / (fast() ? 1.6 : 1));
+      <div class="px-hud">
+        <div class="px-dock" id="pxDock"></div>
+        <button class="px-stamp" id="pxStamp" disabled>
+          <span class="st-ch">存</span>
+          <span class="st-lb">결재 인장</span>
+          <span class="st-bar"><i id="pxStampBar" style="width:45%"></i></span>
+        </button>
+      </div>
+      <div class="cutin" id="cutin"></div>
+    </div>`;
+
+    const canvas = $('#btCanvas', ov);
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
     const alive = arr => arr.filter(u => u.hp > 0);
-    const nm = (u, cls) => `<b class="${u.side === 'a' ? 'na' : 'ne'} ${cls || ''}">${esc(u.label)}</b>`;
-    const adv = (a, e) => elemMult(a.elem, e.elem) > 1;
-    function log(html) {
-      logs.push(html); if (logs.length > 3) logs.shift();
-      $('#blog', ov).innerHTML = logs.map((l, i) => `<p class="${i === logs.length - 1 ? 'new' : ''}">${l}</p>`).join('');
-    }
-    function banner(html, big) {
-      if (fast() && !/승리|패배/.test(html)) return;
-      const b = $('#btBanner', ov); b.className = 'bt-banner' + (big ? ' big' : ''); b.innerHTML = html;
-      void b.offsetWidth; b.classList.add('on');
-    }
-    const hideBanner = () => $('#btBanner', ov).classList.remove('on');
+    const banner = (html, big) => {
+      const b = $('#btBanner', ov);
+      if (!b) return;
+      b.className = 'bt-banner' + (big ? ' big' : '');
+      b.innerHTML = html;
+      void b.offsetWidth;
+      b.classList.add('on');
+    };
+    const hideBanner = () => $('#btBanner', ov)?.classList.remove('on');
 
-    // ---- 타임라인 ----
-    // 남은 거리(av)가 가장 짧은 쪽이 다음 차례. 차례가 끝나면 한 간격만큼 뒤로 가요
-    function forecast(n = TL_SHOW) {
-      const q = [...alive(A), ...alive(E)].map(u => ({ u, t: u.av + (u.side === 'a' ? 0 : 0.001) }));
-      const out = [];
-      if (!q.length) return out;
-      while (out.length < n) {
-        q.sort((x, y) => x.t - y.t);
-        out.push(q[0]); q[0] = { u: q[0].u, t: q[0].t + gap(q[0].u) };
+    function addFloat(x, y, text, color = '#fff', big = false) {
+      floats.push({ x: x + rand(-14, 14), y: y + rand(-8, 6), vy: big ? -52 : -38, text, color, big, life: 0.95, max: 0.95 });
+    }
+    function addBurst(x, y, color, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const ang = rand(0, Math.PI * 2), spd = rand(40, 170);
+        particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 35, size: rand(3, 6), color, life: rand(0.25, 0.55), max: 0.55 });
       }
-      return out;
     }
-    const nextUnit = () => [...alive(A), ...alive(E)].sort((x, y) => (x.av + (x.side === 'a' ? 0 : 0.001)) - (y.av + (y.side === 'a' ? 0 : 0.001)))[0];
-    const push = (u, pct) => { u.av = Math.max(0, u.av + gap(u) * pct); }; // +: 밀기, -: 당기기
 
-    // ---- 적의 다음 행동(예고) ----
-    const taunter = () => alive(A).find(x => x.tauntT > 0);
-    function huntTarget() { // 체력 비율이 가장 낮은 아군
-      return alive(A).map(x => [x, x.hp / x.mhp + Math.random() * 0.01]).sort((x, y) => x[1] - y[1])[0][0];
+    // 하단 아군 필살기 도크 초기 렌더
+    function renderDock() {
+      const dock = $('#pxDock', ov);
+      if (!dock) return;
+      dock.innerHTML = A.map((a, i) => {
+        const full = a.hp > 0 && !a.pas && a.en >= ULT_MAX;
+        const face = small(a.c);
+        return `<button class="px-card ${a.hp <= 0 ? 'dead' : ''} ${full ? 'ult' : ''}" data-a="${i}">
+          <div class="pc-art">${face ? `<img src="${face}" alt="">` : `<span>${esc(a.name[0])}</span>`}</div>
+          <div class="pc-info">
+            <div class="pc-nm"><span class="el el-${esc(a.elem)}">${esc(String(a.elem || '')[0])}</span>${esc(a.name)}</div>
+            <div class="pc-bar hp"><i style="width:${Math.max(0, a.hp / a.mhp * 100)}%"></i></div>
+            ${a.shield > 0 ? `<div class="pc-bar sh"><i style="width:${Math.min(100, a.shield / a.mhp * 100)}%"></i></div>` : ''}
+            ${a.pas ? `<div class="pc-pas">${esc(a.pas.tag || '패시브')}</div>` : `<div class="pc-bar en ${full ? 'full' : ''}"><i style="width:${Math.min(100, a.en)}%"></i></div>`}
+          </div>
+          ${full ? '<span class="pc-ult">필살!</span>' : ''}
+        </button>`;
+      }).join('');
+      const stBtn = $('#pxStamp', ov);
+      const stBar = $('#pxStampBar', ov);
+      if (stBtn && stBar) {
+        stBar.style.width = `${Math.min(100, stampEn)}%`;
+        const ready = stampEn >= STAMP_MAX && !over;
+        stBtn.disabled = !ready;
+        stBtn.classList.toggle('ready', ready);
+      }
     }
-    function baseTarget(e) {
-      const al = alive(A); if (!al.length) return null;
-      if (AI[e.ai].hunt) return huntTarget();
-      const tanks = al.filter(x => x.role === 'def');
-      return tanks.length && Math.random() < 0.5 ? pick(tanks) : pick(al);
-    }
-    function planIntent(e) {
-      if (e.hp <= 0) { e.intent = null; return; }
-      const ai = AI[e.ai];
-      let kind = e.charged ? 'smash' : ai.seq[e.turn % ai.seq.length];
-      if (kind === 'call' && (called >= maxCall || alive(E).filter(x => !x.boss).length >= 2)) kind = 'atk';
-      const it = INTENT[kind];
-      e.intent = { kind, target: it.mult && !it.all ? baseTarget(e) : null };
-    }
-    // 실제로 맞을 아군: 도발 중인 아군이 있으면 그쪽이 대신 맞아요. 청소부는 대상이 쓰러지면 다음으로 약한 쪽을 찾아요
-    function intentTarget(e) {
-      const t = e.intent?.target; if (!t) return null;
-      const tt = !AI[e.ai].hunt && taunter(); if (tt) return tt; // 청소부는 도발을 무시하고 냄새만 따라가요
-      if (t.hp > 0) return t;
-      return (e.intent.target = AI[e.ai].hunt ? huntTarget() : pick(alive(A)));
-    }
-    // 예상 피해(흔들림·치명 제외)
-    function estDmg(src, dst, mult) {
+
+    function calcDmg(src, dst, mult, pierce = false) {
       let d = src.atk * (1 + (src.buf || 0)) * mult * elemMult(src.elem, dst.elem) * (120 / (120 + dst.def));
       if (dst.side === 'a') {
         if (dst.role === 'def') d *= 0.85;
-        if (dst.pas?.cut) d *= 1 - dst.pas.cut; // 패시브: 받는 피해 감소
-        if (AI[src.ai]?.hunt && dst.hp / dst.mhp < LOW_HP) d *= 1.3; // 끝나 가는 냄새
+        if (dst.pas?.cut) d *= 1 - dst.pas.cut;
       } else {
-        if (dst.broken) d *= AI[dst.ai].breakTaken || BREAK_TAKEN;
-        if (dst.buf < 0) d *= 1 - dst.buf * 0.75; // 매료: 받는 피해 증가
-        if (dst.markT) d *= 1 + dst.mark; // 조준: 약점이 드러나 받는 피해 증가
+        if (dst.broken) d *= dst.boss ? 2.0 : 1.5;
+        if (dst.buf < 0) d *= 1 - dst.buf * 0.75;
+        if (dst.markT > 0) d *= 1 + (dst.mark || 0.25);
       }
-      return Math.max(1, d);
-    }
-    // 각 적의 다음 행동으로 아군이 받을 것으로 보이는 피해 합
-    function incoming(a) {
-      let sum = 0;
-      for (const e of alive(E)) {
-        if (!e.intent) continue;
-        const it = INTENT[e.intent.kind]; if (!it.mult) continue;
-        if (it.all || intentTarget(e) === a) sum += estDmg(e, a, it.mult);
+      const crit = Math.random() < 0.14;
+      d = Math.max(1, Math.round(d * rand(0.92, 1.08) * (crit ? 1.5 : 1)));
+      let left = d;
+      if (dst.shield > 0 && !pierce) {
+        const blk = Math.min(dst.shield, left);
+        dst.shield -= blk; left -= blk;
       }
-      return sum;
-    }
-    function intentHtml(e) {
-      const i = e.intent; if (!i || e.hp <= 0) return '';
-      const it = INTENT[i.kind];
-      let body = `${it.icon} ${it.name}`;
-      if (it.mult && !it.all) { const t = intentTarget(e); if (t) body += ` → <b>${esc(t.label)}</b> <span class="ie">약 ${n0(estDmg(e, t, it.mult))}</span>`; }
-      else if (it.all) body += ` → <b>아군 전체</b>`;
-      if (it.note) body += ` <span class="in">${it.note}</span>`;
-      if (e.broken) body = `<span class="in">정신 차린 뒤</span> ${body}`;
-      return `<div class="intent i-${i.kind}">${body}</div>`;
-    }
-
-    function drawOrder() {
-      const r = $('#btRound', ov);
-      if (opt.limit) { const left = opt.limit - turns; r.textContent = `남은 차례 ${Math.max(0, left)}`; r.classList.toggle('low', left <= 8); }
-      else r.textContent = turns ? `${turns}번째 차례` : '';
-      const fc = forecast();
-      const q = ultQ.filter(a => a.hp > 0);
-      const face = u => u.side === 'a' ? small(u.c) : libImg('enemy', u.name);
-      const chipHtml = (u, cls, tag) => { const f = face(u); return `<span class="oc ${u.side} ${cls}">${f ? `<img src="${f}" alt="">` : `<i>${u.side === 'a' ? esc(u.name[0]) : foeIcon(u.name)}</i>`}<em>${esc(u.label)}</em>${tag || ''}</span>`; };
-      $('#btOrder', ov).innerHTML = `<span class="lb">타임라인</span>` +
-        q.map(a => chipHtml(a, 'ultq', '<b class="ut">필살</b>')).join('') +
-        fc.map((f, i) => chipHtml(f.u, `${i === 0 && f.u === acting ? 'now' : ''} ${f.u.broken ? 'stun' : ''}`)).join('<span class="ar">›</span>');
-    }
-    function drawSp() {
-      const need = cur && waiting ? cur.cost : 0;
-      $('#btSp', ov).innerHTML = `<span class="lb">업무 포인트</span>${Array.from({ length: SP_MAX }, (_, i) => `<i class="${i < sp ? 'on' : ''} ${need && i < sp && i >= sp - need ? 'use' : ''}"></i>`).join('')}<span class="n">${sp}/${SP_MAX}</span>`;
-    }
-    const chip = (t, cls) => `<span class="st ${cls || ''}">${t}</span>`;
-    function drawFoes() {
-      const me = cur && cur.side === 'a' && waiting ? cur : null;
-      $('#foes', ov).innerHTML = E.map((e, i) => {
-        const u = libImg('enemy', e.name);
-        const tags = [];
-        if (e.hp > 0 && me && adv(me, e)) tags.push(chip('상성 우위', 'good'));
-        if (e.buf < 0 && e.bufT) tags.push(chip(`${e.bufName || '매료'} ${e.bufT}`, 'good'));
-        if (e.hp > 0 && e.markT) tags.push(chip(`◎ ${e.markName || '조준'} ${e.markT} · 받는 피해 +${Math.round(e.mark * 100)}%`, 'good'));
-        if (e.hp > 0 && e.bleedT) tags.push(chip(`출혈 ${e.bleedT} · 차례마다 -${n0(e.bleed)}`, 'good'));
-        const ai = AI[e.ai];
-        if (e.hp > 0 && e.broken) tags.push(chip(ai.breakTaken ? `빈자리 노출 · 받는 피해 ×${ai.breakTaken}` : `받는 피해 ×${BREAK_TAKEN}`, 'good'));
-        else if (e.hp > 0 && ai.regen) tags.push(chip(`재생 · 차례마다 ${Math.round(ai.regen * 100)}%`, 'bad'));
-        const tg = e.hp > 0 ? `<div class="tgh ${e.broken ? 'brk' : ''}">${e.broken ? '흐트러짐!' : Array.from({ length: e.mtough }, (_, k) => `<i class="${k < e.tough ? 'on' : ''}"></i>`).join('')}</div>` : '';
-        return `<div class="foe ${e.boss ? 'boss' : ''} ${e.hp <= 0 ? 'dead' : ''} ${e.broken ? 'broken' : ''} ${target === e ? 'tgt' : ''} ${acting === e ? 'acting' : ''}" data-f="${i}">
-          ${intentHtml(e)}
-          ${target === e && e.hp > 0 ? '<span class="tmark">대상</span>' : ''}
-          <div class="fi">${u ? `<img src="${u}" alt="">` : foeIcon(e.name)}</div>
-          <div class="fn"><span class="el el-${esc(e.elem)}" title="${esc(e.elem)}">${esc(String(e.elem || '')[0] || '')}</span> ${esc(e.label)}${e.boss ? ' 👑' : ''}</div>
-          <div class="bar"><i style="width:${Math.max(0, e.hp / e.mhp * 100)}%"></i></div>
-          <div class="hpn">${e.hp > 0 ? `${n0(e.hp)} / ${n0(e.mhp)}` : '쓰러짐'}</div>
-          ${tg}
-          <div class="sts">${tags.join('')}</div></div>`;
-      }).join('');
-      reflash();
-    }
-    function drawAllies() {
-      $('#allies', ov).innerHTML = A.map((a, i) => {
-        const tags = [];
-        if (a.tauntT) tags.push(chip(`도발 ${a.tauntT}`, 'good'));
-        if (a.pas) tags.push(chip(esc(a.pas.tag || '패시브'), 'good'));
-        if (a.shield) tags.push(chip(`🛡 ${n0(a.shield)}`, 'good'));
-        if (a.buf > 0 && a.bufT) tags.push(chip(`공격↑ ${a.bufT}`, 'good'));
-        const inc = a.hp > 0 ? incoming(a) : 0;
-        const danger = inc >= a.hp + a.shield ? 'deadly' : inc >= (a.hp + a.shield) * 0.35 ? 'warn' : '';
-        const img = small(a.c);
-        const full = a.hp > 0 && a.en >= ULT_MAX, q = ultQ.includes(a);
-        return `<button class="ally ${a === acting ? 'act' : ''} ${a.hp <= 0 ? 'dead' : ''} ${full ? 'ult' : ''} ${q ? 'ultq' : ''}" data-a="${i}">
-        ${img ? `<img src="${img}" alt="">` : `<div class="ph" style="height:100%">${esc(a.name)}</div>`}
-        ${inc ? `<span class="inc ${danger}">⚠ 약 ${n0(inc)}</span>` : ''}
-        ${full ? `<span class="ultb">${q ? '대기 중' : '필살기!'}</span>` : ''}
-        <span class="an"><span class="el el-${esc(a.elem)}" title="${esc(a.elem)}">${esc(String(a.elem || '')[0] || '')}</span> ${esc(a.name)}</span><span class="sts">${tags.join('')}</span>
-        <div class="hpw"><div class="hpn">${a.hp > 0 ? `${n0(a.hp)}<small> / ${n0(a.mhp)}</small>` : '전투 불능'}</div><div class="bar"><i style="width:${Math.max(0, a.hp / a.mhp * 100)}%"></i></div>
-        ${a.shield ? `<div class="bar sh" style="margin-top:2px"><i style="width:${Math.min(100, a.shield / a.mhp * 100)}%"></i></div>` : ''}
-        ${a.pas ? '' : `<div class="bar en ${full ? 'full' : ''}"><i style="width:${Math.min(100, a.en / ULT_MAX * 100)}%"></i></div>`}</div></button>`;
-      }).join('');
-      reflash();
-    }
-    const drawAll = () => { drawOrder(); drawFoes(); drawAllies(); drawSp(); };
-    // 피해 숫자는 카드 안이 아니라 전투 화면 위 연출 층(#btFx)에 띄워요.
-    // 카드는 상태가 바뀔 때마다 새로 그려지므로, 카드 안에 붙이면 보이기도 전에 지워져요.
-    function popup(el, text, cls) {
-      const bt = $('.battle', ov), fx = $('#btFx', ov);
-      if (!el || !bt || !fx) return;
-      const br = bt.getBoundingClientRect(), r = el.getBoundingClientRect();
-      const k = br.width / bt.offsetWidth || 1; // --k 확대·축소를 되돌려 960×540 기준 좌표로 바꿔요
-      const box = document.createElement('div'); box.className = 'fxbox';
-      box.style.cssText = `left:${((r.left - br.left) / k).toFixed(1)}px;top:${((r.top - br.top) / k).toFixed(1)}px;width:${(r.width / k).toFixed(1)}px;height:${(r.height / k).toFixed(1)}px`;
-      const d = document.createElement('div'); d.className = 'dmg ' + (cls || ''); d.innerHTML = text;
-      box.append(d); fx.append(box); setTimeout(() => box.remove(), 1300);
-    }
-    const foeEl = e => $(`[data-f="${E.indexOf(e)}"]`, ov), allyEl = a => $(`[data-a="${A.indexOf(a)}"]`, ov);
-    const unitEl = u => u.side === 'e' ? foeEl(u) : allyEl(u);
-    // 피격·돌진 연출: 도중에 카드가 다시 그려져도 남은 시간만큼 이어서 재생해요
-    const FX_MS = 520, fxLive = new Map();
-    const fxKey = el => el.dataset.f != null ? `[data-f="${el.dataset.f}"]` : el.dataset.a != null ? `[data-a="${el.dataset.a}"]` : null;
-    const flash = (el, cls) => {
-      if (!el || fast()) return;
-      el.style.removeProperty('--fxd'); el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
-      const key = fxKey(el); if (key) fxLive.set(key + '|' + cls, performance.now());
-    };
-    function reflash() {
-      const now = performance.now();
-      for (const [id, t0] of fxLive) {
-        const age = now - t0;
-        if (age >= FX_MS) { fxLive.delete(id); continue; }
-        const [key, cls] = id.split('|'), el = $(key, ov);
-        if (el) { el.style.setProperty('--fxd', `${-Math.round(age)}ms`); el.classList.add(cls); }
-      }
-    }
-    const charge = (a, n) => { if (a.hp > 0 && !a.pas) a.en = Math.min(ULT_MAX, a.en + n); };
-
-    function dealDmg(src, dst, mult, pierce) {
-      const crit = Math.random() < 0.1;
-      let d = estDmg(src, dst, mult) * rand(.92, 1.08) * (crit ? 1.5 : 1);
-      d = Math.max(1, Math.round(d));
-      let left = d, blocked = 0;
-      if (dst.shield && !pierce) { blocked = Math.min(dst.shield, left); dst.shield -= blocked; left -= blocked; }
-      const hpLost = Math.min(dst.hp, left);
       dst.hp = Math.max(0, dst.hp - left);
-      if (dst.side === 'a') charge(dst, GAIN.hit);
-      else if (dst.hp <= 0) charge(src, GAIN.kill);
-      if (src.pas?.drain && hpLost > 0 && src.hp > 0) { const got = Math.min(src.mhp - src.hp, Math.round(hpLost * src.pas.drain)); if (got > 0) { src.hp += got; popup(allyEl(src), '+' + n0(got) + '<small>흡혈</small>', 'heal'); } }
-      return { d, hp: left, blocked, em: elemMult(src.elem, dst.elem), crit, ko: dst.hp <= 0, brk: dst.broken };
-    }
-    // 흐트러짐 게이지 깎기. 다 깎이면 타임라인에서 밀리고, 모으던 힘도 흩어져요
-    function wear(e, n, quiet) {
-      if (e.hp <= 0 || e.broken || n <= 0) return false;
-      e.tough = Math.max(0, e.tough - n);
-      if (e.tough > 0) return false;
-      e.broken = true; e.charged = false; push(e, BREAK_DELAY);
-      if (e.intent?.kind === 'smash') planIntent(e);
-      sfx('break');
-      const ai = AI[e.ai];
-      popup(foeEl(e), `<small>${ai.breakTaken ? '빈자리 노출!' : '흐트러짐!'}</small>💫`, 'brk');
-      if (!quiet) log(`${nm(e)} <span class="hl">흐트러짐!</span> 타임라인에서 밀리고 받는 피해 ×${ai.breakTaken || BREAK_TAKEN}`);
-      return true;
-    }
-    const breakAmt = (a, e, base) => base + (adv(a, e) ? 1 : 0) + (e.markT ? 1 : 0); // 상성 우위, 조준된 적은 게이지가 1 더 깎여요
-    // 피해 한 번을 화면에 보여 주고 로그 한 줄 문구를 돌려줘요
-    function hitFx(dst, r) {
-      const el = unitEl(dst); flash(el, 'hit-anim');
-      const tag = (r.crit ? '<small>치명!</small>' : '') + (r.brk ? '<small>흐트러짐 추가 피해</small>' : r.em > 1 ? '<small>상성 우위!</small>' : '');
-      popup(el, `${tag}${r.hp ? '-' + n0(r.hp) : ''}${r.blocked ? `<small class="blk">🛡 ${n0(r.blocked)} 막음</small>` : ''}`, (dst.side === 'a' ? 'toa ' : '') + (r.em > 1 || r.crit || r.brk ? 'adv' : ''));
-    }
-    function showHit(dst, r) {
-      drawAll(); hitFx(dst, r);
-      return hitText(dst, r);
-    }
-    // 여러 대상을 한 번에 칠 때: 계산을 모두 끝내고 한 번만 그린 다음, 대상마다 연출을 띄워요
-    function showHits(list) {
-      drawAll(); for (const [dst, r] of list) hitFx(dst, r);
-      return list.map(([dst, r]) => `${esc(dst.label)} ${hitText(dst, r)}`);
-    }
-    function hitText(dst, r) {
-      const extra = [r.crit && '치명타', r.brk && '흐트러짐', r.em > 1 && '상성 우위', r.blocked && `보호막이 ${n0(r.blocked)} 막음`].filter(Boolean).join(', ');
-      return `<span class="dn">${n0(r.hp)} 피해</span>${extra ? ` <span class="ex">(${extra})</span>` : ''}${r.ko ? ` <span class="ko">${esc(dst.label)} 쓰러짐</span>` : ''}`;
-    }
-    // 대상 자동 선택: 흐트러진 적 > 곧 흐트러질 적 > 힘 모으는 적 > 상성 우위 > 체력 낮은 적
-    function foeScore(a, e, base, mult) {
-      let s = 0;
-      if (e.broken) s += 4;
-      else if (e.tough <= breakAmt(a, e, base)) s += 3 + (e.intent?.kind === 'charge' || e.charged ? 2 : 0);
-      if (e.intent?.kind === 'charge' || e.charged) s += 1.5;
-      if (e.markT) s += 1.5; // 조준 표시가 뜬 적부터
-      if (adv(a, e)) s += 1;
-      if (e.hp <= estDmg(a, e, mult || 1)) s += 2.5;
-      else if (!e.boss && e.hp <= 2.2 * estDmg(a, e, 1)) s += 2; // 곧 정리할 수 있는 졸개부터
-      return s - e.hp / e.mhp;
-    }
-    function pickFoe(a = cur, base = 1, mult = 1) {
-      if (target && target.hp > 0) return target;
-      return alive(E).sort((x, y) => foeScore(a, y, base, mult) - foeScore(a, x, base, mult))[0];
-    }
-    async function startAct(u) {
-      acting = u; drawAll();
-      if (fast()) return;
-      flash(unitEl(u), u.side === 'a' ? 'lunge-up' : 'lunge-down');
-      await W(200);
-    }
-    const gainSp = n => { sp = Math.min(SP_MAX, sp + n); drawSp(); };
-
-    // ---- 아군 차례: 공격 / 역할 스킬 ----
-    async function allyAct(a, cmd) {
-      await startAct(a);
-      if (cmd === 'sk') {
-        const k = a.rsk.kind;
-        sfx('skill'); sp -= a.cost; drawSp();
-        banner(`${nm(a)}<span class="sk">「${esc(a.rsk.name)}」</span><span class="kd">${esc(a.rsk.desc)}</span>`, true);
-        await W(380);
-        if (k === 'strike') {
-          const e = pickFoe(a, 2, 1.9); const r = dealDmg(a, e, 1.9);
-          log(`${nm(a)}의 「${esc(a.rsk.name)}」 → ${nm(e)} ${showHit(e, r)}`);
-          wear(e, breakAmt(a, e, 2));
-        } else if (k === 'cover') {
-          a.tauntT = 2; a.shield = Math.max(a.shield, Math.round(a.def * 2)); a.shT = 2;
-          drawAllies(); popup(allyEl(a), `도발<small>🛡 ${n0(a.shield)}</small>`, 'heal');
-          alive(E).forEach(e => { if (e.intent?.target) intentTarget(e); });
-          log(`${nm(a)}이(가) 앞을 막아서요 <span class="ex">(2턴 도발, 보호막 ${n0(a.shield)})</span>`);
-        } else {
-          const others = alive(A).filter(x => x !== a);
-          const x = (others.length ? others : [a]).sort((p, q) => p.hp / p.mhp - q.hp / q.mhp)[0];
-          const h = Math.min(x.mhp - x.hp, Math.round(x.mhp * 0.12 + a.atk * 0.8));
-          x.hp += h; if (x !== a) push(x, -0.3); sfx('heal');
-          drawAll(); popup(allyEl(x), `+${n0(h)}<small>행동 당김</small>`, 'heal');
-          log(`${nm(a)}의 「${esc(a.rsk.name)}」 → ${nm(x)} <span class="hl">체력 ${n0(h)} 회복</span>${x !== a ? ' <span class="ex">(행동 30% 당김)</span>' : ''}`);
-        }
-        charge(a, GAIN.sk);
-      } else {
-        const e = pickFoe(a, 1);
-        banner(`${nm(a)}<span class="vs">▶</span>${nm(e)}<span class="kd">공격 · 업무 포인트 +1</span>`);
-        await W(260);
-        sfx('hit'); const r = dealDmg(a, e, 1);
-        log(`${nm(a)}의 공격 → ${nm(e)} ${showHit(e, r)}`);
-        wear(e, breakAmt(a, e, 1));
-        gainSp(1); charge(a, GAIN.atk);
+      dst.flashT = 0.16;
+      dst.kbX = dst.side === 'e' ? 14 : -14;
+      if (dst.state !== 'skill') { dst.state = 'hit'; dst.stT = 0.24; }
+      if (src.side === 'a' && src.pas?.drain && left > 0) {
+        const heal = Math.max(1, Math.round(left * src.pas.drain));
+        src.hp = Math.min(src.mhp, src.hp + heal);
+        addFloat(src.x, src.y - 86, `+${n0(heal)}`, '#7dffb5');
       }
-      drawAll();
-      await W(520); hideBanner();
+      if (dst.side === 'e' && dst.hp > 0 && !dst.broken) {
+        const tDrop = (mult >= 1.5 ? 2 : 1) + (dst.markT > 0 ? 1 : 0);
+        dst.tough = Math.max(0, dst.tough - tDrop);
+        if (dst.tough === 0) {
+          dst.broken = true; dst.breakT = 4.5;
+          addFloat(dst.x, dst.y - 108, 'BREAK!', '#ffd166', true);
+          shakeT = 0.18; sfx('break');
+        }
+      }
+      const adv = elemMult(src.elem, dst.elem) > 1;
+      addFloat(dst.x, dst.y - 84, `${n0(d)}${crit ? '!' : ''}`, crit ? '#ffd166' : (adv ? '#7dd3fc' : '#ffffff'), crit);
+      addBurst(dst.x, dst.y - 46, ELEM_COL[src.elem] || '#ffffff', crit ? 14 : 7);
+      if (dst.side === 'a' && !dst.pas) dst.en = Math.min(ULT_MAX, dst.en + 8);
+      if (src.side === 'a' && !src.pas) src.en = Math.min(ULT_MAX, src.en + (dst.hp <= 0 ? 18 : 14));
+      stampEn = Math.min(STAMP_MAX, stampEn + (src.side === 'a' ? 5 : 2));
+      return d;
     }
 
-    // ---- 필살기: 컷인과 함께 언제든 끼어들어요 ----
-    function cutIn(a, chain) {
-      const art = cutArt(a.c), cut = { ...CUT0, ...(a.c.cut || {}) };
-      const pic = (fw, cx, cy) => art ? `<img src="${art}" alt="" style="${cutPos(cut, fw, cx, cy)}">` : '';
-      const who = `<span class="el el-${esc(a.elem)}">${esc(String(a.elem || '')[0] || '')}</span>${esc(a.name)}`;
-      sfx('ult');
-      // 5배속: 멈추지 않고 캐릭터 카드 위에 눈 띠만 잠깐 띄워요
-      if (fast()) {
-        const bt = $('.battle', ov), card = allyEl(a);
-        if (!bt || !card) return Promise.resolve();
-        const k = bt.getBoundingClientRect().width / bt.offsetWidth || 1, br = bt.getBoundingClientRect(), r = card.getBoundingClientRect();
-        const w = r.width / k, x = (r.left - br.left) / k, y = (r.top - br.top) / k;
-        const d = document.createElement('div');
-        d.className = `cutmini c-${a.elem || ''}`;
-        d.style.cssText = `left:${x.toFixed(1)}px;top:${(y + r.height / k * .26).toFixed(1)}px;width:${w.toFixed(1)}px`;
-        d.innerHTML = `<div class="cm-eye">${pic(w * .78, w / 2 + 6, 19)}</div><b>${esc(a.ult.name)}</b>`;
-        bt.append(d); setTimeout(() => d.remove(), 1100);
-        return Promise.resolve();
+    // 페르소나식 필살기 컷인 (x3 배속 시 0.35초 초고속)
+    async function showCutin(a) {
+      if (speed === 3) {
+        addFloat(a.x, a.y - 115, a.ult.name, ELEM_COL[a.elem] || '#ffd166', true);
+        return;
       }
-      // 보통 배속: 화면 가운데를 가로지르는 눈 띠 하나와 기술 이름
-      const el = $('#cutin', ov);
-      const cutInId = (el.cutInId || 0) + 1;
-      el.cutInId = cutInId;
-      el.className = `cutin c-${a.elem || ''}`;
-      el.innerHTML = `<div class="ci-dim"></div>
-        <div class="ci-eye"><div class="ci-eyein">${pic(380, 600, 62)}</div></div>
-        <div class="ci-txt">${chain ? '<span class="ci-chain">연계!</span>' : ''}<span class="ci-who">${who}</span><b class="${a.ult.name.length > 11 ? 'long' : ''}">${esc(a.ult.name)}</b></div>`;
-      void el.offsetWidth; el.classList.add('on');
-      const ms = speed === 2 ? 700 : 950;
-      return new Promise(res => {
-        let done = false;
-        const fin = () => { if (done) return; done = true; el.onclick = null; el.classList.add('off'); setTimeout(() => { if (el.cutInId === cutInId) { el.className = 'cutin'; el.innerHTML = ''; } }, 180); res(); };
-        el.onclick = fin; // 눌러서 넘기기
-        setTimeout(fin, ms);
-      });
-    }
-    async function doUlt(a, chain) {
-      const sk = a.ult, p = sk.power || 1.5, k = sk.kind;
-      a.en = 0; drawAllies();
-      await cutIn(a, chain);
-      if (over) return;
-      if (k === 'aoe') {
-        const hits = [];
-        for (const e of alive(E)) { const r = dealDmg(a, e, p * 1.15); hits.push([e, r]); wear(e, breakAmt(a, e, 2), true); }
-        const parts = showHits(hits);
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 적 전체<br>${parts.join(' · ')}`);
-      } else if (k === 'rend') {
-        // 적 전체를 물어뜯고 출혈을 남겨요. 출혈은 적 차례가 올 때마다 방어·보호막을 무시하고 체력을 깎아요
-        const hits = [], bl = Math.round(a.atk * (sk.bleed || 0.5)), bt = sk.bleedT || 3;
-        for (const e of alive(E)) {
-          const r = dealDmg(a, e, p * 1.15); hits.push([e, r]); wear(e, breakAmt(a, e, 2), true);
-          if (e.hp > 0) { e.bleed = Math.max(e.bleed, bl); e.bleedT = Math.max(e.bleedT, bt); e.bleedSrc = a; }
-        }
-        const parts = showHits(hits);
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 적 전체<br>${parts.join(' · ')}<br><span class="hl">출혈</span> (${bt}턴: 차례마다 ${n0(bl)} 피해)`);
-      } else if (k === 'curse') {
-        // 적 전체를 치고 2턴 동안 공포(주는 피해↓ 받는 피해↑)를 걸어요. 심장에 부담이 와서 자기 체력이 조금 깎여요 (쓰러지지는 않아요)
-        const hits = [], down = 0.15 * p, cost = Math.min(a.hp - 1, Math.round(a.mhp * (sk.selfCost || 0.08)));
-        for (const e of alive(E)) {
-          const r = dealDmg(a, e, p * 1.15); hits.push([e, r]); wear(e, breakAmt(a, e, 2), true);
-          if (e.hp > 0) { e.buf = Math.min(e.buf || 0, -down); e.bufT = 2; e.bufName = '공포'; }
-        }
-        a.hp -= cost;
-        const parts = showHits(hits);
-        for (const [e] of hits) if (e.hp > 0) popup(foeEl(e), '<small>공포</small>', 'adv dl');
-        if (cost > 0) popup(allyEl(a), `-${n0(cost)}<small>반동</small>`, 'toa');
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 적 전체<br>${parts.join(' · ')}<br><span class="hl">공포</span> (2턴: 주는 피해↓ 받는 피해↑) · 반동으로 자신 체력 ${n0(cost)} 소모`);
-      } else if (k === 'heal') {
-        sfx('heal'); const h = Math.round(a.atk * p * 1.1);
-        const gots = alive(A).map(x => { const got = Math.min(x.mhp - x.hp, h); x.hp += got; return [x, got]; });
-        drawAll(); for (const [x, got] of gots) { flash(allyEl(x), 'heal-anim'); popup(allyEl(x), '+' + n0(got), 'heal'); }
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 아군 전체 <span class="hl">체력 ${n0(h)} 회복</span>`);
-      } else if (k === 'mend') {
-        // 불완전한 그릇의 치유: 회복량이 크지만, 쓸 때마다 자기 체력이 깎여요 (쓰러지지는 않아요)
-        sfx('heal');
-        const h = Math.round(a.atk * p * 1.35), cost = Math.min(a.hp - 1, Math.round(a.mhp * (sk.selfCost || 0.12)));
-        const gots = alive(A).filter(x => x !== a).map(x => { const got = Math.min(x.mhp - x.hp, h); x.hp += got; return [x, got]; });
-        a.hp -= cost; drawAll(); for (const [x, got] of gots) { flash(allyEl(x), 'heal-anim'); popup(allyEl(x), '+' + n0(got), 'heal'); }
-        if (cost > 0) popup(allyEl(a), `-${n0(cost)}<small>반동</small>`, 'toa');
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 아군 전체 <span class="hl">체력 ${n0(h)} 회복</span> · 반동으로 자신 체력 ${n0(cost)} 소모`);
-      } else if (k === 'shield') {
-        const sh = Math.round(a.def * p * 1.6);
-        for (const x of alive(A)) { x.shield = Math.max(x.shield, sh); x.shT = 2; }
-        drawAllies(); for (const x of alive(A)) popup(allyEl(x), '🛡 ' + n0(x.shield), 'heal');
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 아군 전체 <span class="hl">보호막 ${n0(sh)}</span> (2턴)`);
-      } else if (k === 'scale') {
-        // 보호막과 함께 공격력도 올려 줘요. 막아 줄 테니 대담하게 치라는 뜻이에요
-        const sh = Math.round(a.def * p * 1.5), up = 0.12 * p;
-        for (const x of alive(A)) { x.shield = Math.max(x.shield, sh); x.shT = 2; x.buf = Math.max(x.buf || 0, up); x.bufT = 2; }
-        drawAllies(); for (const x of alive(A)) popup(allyEl(x), `🛡 ${n0(sh)}<small>공격↑</small>`, 'heal');
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 아군 전체 <span class="hl">보호막 ${n0(sh)} · 공격력 ${Math.round(up * 100)}% 증가</span> (2턴)`);
-      } else if (k === 'mark') {
-        // 대상 하나에 조준 표시: 받는 피해가 늘고, 아군 공격이 흐트러짐 게이지를 1 더 깎고, 타임라인에서 밀려나요
-        const e = target && target.hp > 0 ? target : alive(E).sort((x, y) => (y.boss - x.boss) || (x.broken - y.broken) || (y.hp - x.hp))[0];
-        const ml = sk.markLabel || '조준';
-        e.mark = 0.2 * p; e.markT = 2; e.markName = ml; push(e, 0.25);
-        popup(foeEl(e), '◎ ' + ml, 'adv'); sfx('seal');
-        const b = breakAmt(a, e, 1);
-        wear(e, b, true); drawAll();
-        log(`${nm(a)}의 「${esc(sk.name)}」 → ${nm(e)} <span class="hl">${ml}</span> (2턴: 받는 피해 +${Math.round(e.mark * 100)}%, 아군 공격마다 흐트러짐 게이지 -1 추가, 행동 밀림)${e.broken ? ' <span class="hl">흐트러짐!</span>' : ''}`);
-      } else if (k === 'buff') {
-        for (const x of alive(A)) { x.buf = Math.max(x.buf || 0, 0.17 * p); x.bufT = 2; if (x !== cur) push(x, -0.2); }
-        drawAll(); for (const x of alive(A)) popup(allyEl(x), '공격↑', 'heal');
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 아군 전체 <span class="hl">공격력 ${Math.round(17 * p)}% 증가</span> (2턴) · 행동 20% 당김`);
-      } else if (k === 'debuff') {
-        for (const e of alive(E)) { e.buf = -0.2 * p; e.bufT = 2; e.bufName = '매료'; push(e, 0.15); popup(foeEl(e), '매료', 'adv'); wear(e, 1, true); }
-        drawAll();
-        log(`${nm(a)}의 「${esc(sk.name)}」 → 적 전체 <span class="hl">매료</span> (2턴: 주는 피해↓ 받는 피해↑, 흐트러짐 게이지 -1, 행동 밀림)`);
-      } else {
-        const e = pickFoe(a, 3, p * 1.3); const r = dealDmg(a, e, p * 1.3);
-        log(`${nm(a)}의 「${esc(sk.name)}」 → ${nm(e)} ${showHit(e, r)}`);
-        wear(e, breakAmt(a, e, 3));
-      }
-      drawAll();
-      await W(450);
-    }
-    // 쌓인 필살기를 차례로 터뜨려요. 자동이면 쓸모 있을 때 알아서 넣어요
-    async function flushUlt() {
-      if (ulting || over) return;
-      if (auto) for (const a of alive(A)) if (a.en >= ULT_MAX && !ultQ.includes(a) && aiUlt(a)) ultQ.push(a);
-      if (!ultQ.length) return;
-      ulting = true;
-      let n = 0;
-      while (ultQ.length && !over) {
-        const a = ultQ.shift();
-        if (a.hp <= 0 || a.en < ULT_MAX || !alive(E).length) continue;
-        await doUlt(a, n++ > 0);
-        if (!alive(E).length) break;
-      }
-      ulting = false; drawAll();
-    }
-
-    function callAdd(boss) {
-      const proto = opt.enemies.find(x => x.name === AI[boss.ai].call && !x.boss) || { name: AI[boss.ai].call, elem: boss.elem, hp: Math.round(boss.mhp * 0.12), atk: Math.round(boss.atk * 0.7), def: 20, spd: 95, ai: 'swarm' };
-      const e = makeFoe(proto, opt.scale);
-      labelFoe(e);
-      e.av = gap(e); // 바로 움직이지는 않아요
-      // 보스 옆자리를 채워요
-      const dead = E.findIndex(x => x.hp <= 0 && !x.boss);
-      if (dead >= 0) E[dead] = e; else E.push(e);
-      planIntent(e);
-      called++;
-      return e;
-    }
-    async function foeAct(e) {
-      if (!alive(A).length) return;
-      await startAct(e);
-      const ai = AI[e.ai];
-      if (e.bleedT) {
-        const d = Math.min(e.hp, e.bleed); e.hp -= d; e.bleedT--;
-        if (!e.bleedT) e.bleed = 0;
-        drawFoes(); popup(foeEl(e), `-${n0(d)}<small>출혈</small>`, 'adv');
-        log(`${nm(e)}의 상처에서 피가 흘러요 <span class="dn">${n0(d)} 피해</span>${e.hp <= 0 ? ` <span class="ko">${esc(e.label)} 쓰러짐</span>` : ''}`);
-        if (e.hp <= 0) { if (e.bleedSrc) charge(e.bleedSrc, GAIN.kill); await W(400); return; }
-      }
-      if (e.broken) {
-        e.broken = false; e.tough = e.mtough; drawFoes();
-        log(`${nm(e)}이(가) 정신을 차렸어요. 흐트러짐 게이지가 다시 차올라요`);
-      } else if (ai.regen && e.hp < e.mhp) {
-        const h = Math.min(e.mhp - e.hp, Math.round(e.mhp * ai.regen));
-        e.hp += h; drawFoes(); popup(foeEl(e), `<small>재생</small>+${n0(h)}`, 'heal');
-        log(`${nm(e)}의 몸이 재처럼 다시 모여요 <span class="hl">+${n0(h)}</span> <span class="ex">(흐트러뜨리면 멈춰요)</span>`);
-      }
-      const kind = e.intent?.kind || 'atk', it = INTENT[kind];
-      if (kind !== 'smash') e.turn++;
-      if (kind === 'charge') {
-        e.charged = true; sfx('flash');
-        banner(`${nm(e)}<span class="sk">힘을 모아요</span><span class="kd">다음 차례에 강타! 흐트러뜨리면 취소돼요</span>`, true);
-        log(`${nm(e)}이(가) 힘을 모아요. <span class="ko">다음 차례 강타</span>`);
-        await W(650);
-      } else if (kind === 'call') {
+      cutinBusy = true;
+      const ci = $('#cutin', ov);
+      if (ci) {
+        const art = cutArt(a.c);
+        const cut = a.c.cut || CUT0;
+        ci.className = `cutin on c-${esc(a.elem)}`;
+        ci.innerHTML = `<div class="ci-dim"></div>
+          <div class="ci-eye"><div class="ci-eyein">${art ? `<img src="${art}" style="${cutPos(cut, 210, 560, 66)}">` : ''}</div></div>
+          <div class="ci-txt"><span class="ci-who"><span class="el el-${esc(a.elem)}">${esc(a.elem)}</span>${esc(a.name)}</span>
+          <b class="${a.ult.name.length > 9 ? 'long' : ''}">${esc(a.ult.name)}</b></div>`;
         sfx('skill');
-        banner(`${nm(e)}<span class="sk">무리 부르기</span><span class="kd">끝나 가는 냄새에 청소부가 몰려와요</span>`, true);
-        await W(350);
-        const add = callAdd(e); drawAll(); flash(foeEl(add), 'hit-anim');
-        log(`${nm(e)}이(가) ${nm(add)}을(를) 불렀어요`);
-        await W(500);
-      } else {
-        // 공격 직전: 필살기가 끼어들 수 있는 순간이에요
-        const big = kind !== 'atk';
-        const t0 = it.all ? null : intentTarget(e);
-        banner(it.all ? `${nm(e)}<span class="sk">${it.name}!</span><span class="kd">아군 전체</span>` : `${nm(e)}<span class="vs">▶</span>${nm(t0 || alive(A)[0])}<span class="${big ? 'sk' : 'kd'}">${it.name}</span>`, big || it.all);
-        await W(big || it.all ? 420 : 240);
-        if (ultQ.length || auto) { hideBanner(); await flushUlt(); }
-        if (over || e.hp <= 0 || !alive(A).length) { hideBanner(); planIntent(e); return; }
-        if (e.broken) { // 끼어든 필살기에 흐트러져서 공격이 끊겼어요
-          hideBanner(); e.charged = false;
-          log(`${nm(e)}의 ${it.name}이(가) <span class="hl">끊겼어요!</span>`);
-          planIntent(e); await W(400); return;
-        }
-        if (kind === 'smash') e.charged = false;
-        if (it.all) {
-          sfx('skill');
-          const parts = showHits(alive(A).map(x => [x, dealDmg(e, x, it.mult, it.pierce)]));
-          log(`${nm(e)}의 ${it.name} → 아군 전체<br>${parts.join(' · ')}`);
-        } else {
-          const t = intentTarget(e) || pick(alive(A));
-          sfx('hit'); const r = dealDmg(e, t, it.mult, it.pierce);
-          log(`${nm(e)}의 ${it.name} → ${nm(t)} ${showHit(t, r)}${t.tauntT ? ' <span class="ex">(도발)</span>' : ''}`);
-        }
-        await W(520);
+        await sleep(speed === 2 ? 420 : 620);
+        ci.classList.add('off');
+        await sleep(140);
+        ci.className = 'cutin'; ci.innerHTML = '';
       }
-      hideBanner();
-      planIntent(e);
+      cutinBusy = false;
     }
-    // 자동 전투
-    function aiCmd(a) {
-      if (sp < a.cost) return 'atk';
-      const k = a.rsk.kind, full = sp >= SP_MAX;
-      if (k === 'strike') {
-        const e = pickFoe(a, 2, 1.9);
-        if (full || sp >= 4 || (e && (e.tough <= breakAmt(a, e, 2) || e.charged || e.intent?.kind === 'charge'))) return 'sk';
-      } else if (k === 'cover') {
-        if (!taunter() && alive(E).some(e => e.intent && !AI[e.ai].hunt && (e.intent.kind === 'smash' || (INTENT[e.intent.kind].mult && full)))) return 'sk';
-      } else {
-        if (alive(A).some(x => x !== a && x.hp / x.mhp < (full ? 0.85 : 0.6))) return 'sk';
+
+    async function castUlt(a) {
+      if (over || a.hp <= 0 || a.pas || a.en < ULT_MAX || cutinBusy) return;
+      a.en = 0; a.state = 'skill'; a.stT = 0.55;
+      await showCutin(a);
+      if (over) return;
+      const foes = alive(E), allies = alive(A);
+      if (!foes.length) return;
+      const sk = a.ult, p = sk.power || 1.8;
+      const primary = foes.sort((x, y) => x.hp - y.hp)[0];
+      shakeT = 0.22;
+
+      if (sk.selfCost) {
+        a.hp = Math.max(1, Math.round(a.hp - a.mhp * sk.selfCost));
       }
-      return 'atk';
+      switch (sk.kind) {
+        case 'dmg':
+          calcDmg(a, primary, p);
+          break;
+        case 'aoe':
+          foes.forEach(f => calcDmg(a, f, p * 0.85));
+          break;
+        case 'rend':
+          foes.forEach(f => {
+            calcDmg(a, f, p * 0.8);
+            f.bleed = Math.round(a.atk * (sk.bleed || 0.45)); f.bleedT = 6; f.bleedTick = 1.5;
+          });
+          break;
+        case 'curse':
+          foes.forEach(f => {
+            calcDmg(a, f, p * 0.85);
+            f.buf = -0.25; f.bufT = 5.5;
+          });
+          break;
+        case 'debuff':
+          foes.forEach(f => {
+            calcDmg(a, f, p * 0.65);
+            f.buf = -0.3; f.bufT = 6.0;
+            addFloat(f.x, f.y - 102, '매료!', '#ff88c2');
+          });
+          break;
+        case 'mark':
+          calcDmg(a, primary, p * 0.75);
+          primary.mark = 0.35; primary.markT = 6.5;
+          addFloat(primary.x, primary.y - 104, sk.markLabel || '조준!', '#60e6ff');
+          break;
+        case 'heal':
+        case 'mend':
+          allies.forEach(al => {
+            const h = Math.round(a.atk * p * 1.15);
+            al.hp = Math.min(al.mhp, al.hp + h);
+            addFloat(al.x, al.y - 90, `+${n0(h)}`, '#7dffb5', true);
+            addBurst(al.x, al.y - 45, '#7dffb5', 8);
+          });
+          break;
+        case 'shield':
+          allies.forEach(al => {
+            const sh = Math.round(a.mhp * 0.28 + a.atk * p * 0.6);
+            al.shield = Math.max(al.shield, sh);
+            addFloat(al.x, al.y - 90, `🛡${n0(sh)}`, '#7dd3fc');
+            addBurst(al.x, al.y - 45, '#7dd3fc', 8);
+          });
+          if (a.role === 'def') a.tauntT = 5.0;
+          break;
+        case 'scale':
+          allies.forEach(al => {
+            const sh = Math.round(a.atk * p * 0.85);
+            al.shield = Math.max(al.shield, sh);
+            al.buf = Math.max(al.buf, 0.28); al.bufT = 6.0;
+            addFloat(al.x, al.y - 92, '홍린↑', '#ff8870');
+          });
+          break;
+        case 'buff':
+        default:
+          allies.forEach(al => {
+            al.buf = Math.max(al.buf, 0.32); al.bufT = 6.0;
+            al.cd = Math.max(0.05, al.cd - 0.55);
+            addFloat(al.x, al.y - 92, '공격↑ 가속!', '#ffd166');
+            addBurst(al.x, al.y - 45, '#ffd166', 6);
+          });
+          break;
+      }
+      renderDock();
     }
-    function aiUlt(a) {
-      const k = a.ult.kind;
-      if (k === 'heal') return alive(A).some(x => x.hp / x.mhp < 0.6);
-      if (k === 'mend') return a.hp / a.mhp > 0.3 && alive(A).some(x => x !== a && x.hp / x.mhp < 0.6);
-      if (k === 'shield' || k === 'scale') return alive(A).some(x => !x.shield && incoming(x) > x.hp * 0.2) || (k === 'scale' && !alive(A).some(x => x.bufT));
-      if (k === 'buff') return !alive(A).some(x => x.bufT);
-      if (k === 'mark') return !alive(E).some(e => e.markT);
-      if (k === 'curse') return a.hp / a.mhp > 0.25;
-      return true;
-    }
-    function waitCmd(a) {
-      hideBanner();
-      return new Promise(res => {
-        const c = $('#cmd', ov);
-        const draw = () => {
-          const t = pickFoe(a, 1);
-          const ok = sp >= a.cost;
-          c.innerHTML = `<div class="who">${nm(a)}의 차례 <span class="muted">· 대상: ${t ? esc(t.label) : '-'} (적을 눌러 바꿔요)</span></div>
-          <div class="cmd-row"><button class="btn sub" data-c="atk">공격<small>포인트 +1 · ◆-${t ? breakAmt(a, t, 1) : 1}</small></button>
-          <button class="btn skill" data-c="sk" ${ok ? '' : 'disabled'}>${esc(a.rsk.name)} <span class="cost">${a.cost}</span><small>${ok ? esc(a.rsk.desc) : `포인트가 ${a.cost - sp} 모자라요`}</small></button></div>
-          <div class="hint">필살기는 게이지가 찬 카드를 눌러 언제든 써요</div>`;
-        };
-        draw(); c.redraw = draw;
-        waiting = v => { c.innerHTML = ''; c.redraw = null; waiting = null; drawFoes(); drawSp(); res(v); };
-        c.onclick = e => { const b = e.target.closest('[data-c]'); if (b && !b.disabled) waiting(b.dataset.c); };
-        drawFoes(); drawSp();
+
+    // 시그니처 기믹: 관리관의 「存」 결재 인장!
+    function castStamp() {
+      if (over || stampEn < STAMP_MAX) return;
+      stampEn = 0;
+      stampFxT = 0.85;
+      shakeT = 0.32;
+      sfx('skill');
+      alive(A).forEach(al => {
+        const sh = Math.round(al.mhp * 0.18);
+        al.shield = Math.max(al.shield, sh);
+        al.buf = Math.max(al.buf, 0.35); al.bufT = 6.0;
+        addFloat(al.x, al.y - 96, '「存」 확인!', '#ff6b6b', true);
       });
+      alive(E).forEach(f => {
+        f.tough = 0; f.broken = true; f.breakT = 5.0;
+        f.flashT = 0.22; f.kbX = 20;
+        addFloat(f.x, f.y - 108, '빈자리 노출!', '#ffd166', true);
+        addBurst(f.x, f.y - 45, '#e63946', 14);
+      });
+      renderDock();
     }
-    function endTurnTick(u) {
-      if (u.bufT) { u.bufT--; if (!u.bufT) u.buf = 0; }
-      if (u.shT) { u.shT--; if (!u.shT) u.shield = 0; }
-      if (u.markT) { u.markT--; if (!u.markT) u.mark = 0; }
-      if (u.tauntT) u.tauntT--;
-    }
-    function settled() {
-      if (!alive(E).length) { end(true); return true; }
-      if (!alive(A).length) { end(false); return true; }
-      if (opt.limit && turns >= opt.limit) { end(false, '시간 초과…'); return true; }
-      return false;
-    }
-    async function loop() {
-      E.forEach(planIntent);
-      drawAll();
-      banner(E.some(e => e.boss) ? '<span class="sk">강적이 나타났어요!</span>' : '<span class="sk">전투 시작</span>', true);
-      log(`적 ${E.length}체: ${E.map(e => esc(e.label)).join(', ')} <span class="ex">· 위쪽 타임라인에서 다음 차례를 확인해요</span>`);
-      await W(900); hideBanner();
-      while (!over) {
-        await flushUlt();
-        if (over || settled()) return;
-        const u = nextUnit();
-        const dt = u.av; for (const x of [...alive(A), ...alive(E)]) x.av = Math.max(0, x.av - dt);
-        turns++;
-        cur = u; acting = u; drawAll();
-        if (u.side === 'a') {
-          let cmd;
-          for (;;) {
-            cmd = auto ? aiCmd(u) : await waitCmd(u);
-            if (over) return;
-            if (cmd !== 'ult') break;
-            await flushUlt();
-            if (over || settled()) return;
-          }
-          await allyAct(u, cmd);
-        } else await foeAct(u);
-        if (over) return;
-        u.av = gap(u); acting = null;
-        endTurnTick(u); drawAll();
-        if (settled()) return;
+
+    function performAttack(u) {
+      const targets = u.side === 'a' ? alive(E) : alive(A);
+      if (!targets.length) return;
+      let dst;
+      if (u.side === 'a') {
+        dst = targets.sort((x, y) => x.x - y.x)[0];
+      } else {
+        const tt = targets.find(x => x.tauntT > 0);
+        dst = (u.ai === 'swarm') ? targets.sort((x, y) => x.hp / x.mhp - y.hp / y.mhp)[0] : (tt || pick(targets));
       }
+      u.state = 'attack'; u.stT = 0.34;
+      sfx('hit');
+
+      if (u.side === 'a' && !u.melee) {
+        // 원거리 투사체 발사
+        const cols = PROJ_COLOR[u.id] || [ELEM_COL[u.elem] || '#ffd166', '#ffffff'];
+        projs.push({ src: u, dst, x: u.x + 28, y: u.y - 46, spd: 680, c1: cols[0], c2: cols[1], mult: 1.0 });
+      } else {
+        // 근접 돌진 타격
+        u.lungeX = (dst.x - u.x) * 0.45;
+        u.lungeY = (dst.y - u.y) * 0.45;
+        calcDmg(u, dst, u.boss ? 1.15 : 1.0, u.ai === 'swarm');
+      }
+      u.cd = Math.max(0.55, 1.35 * (100 / Math.max(60, u.spd))) * rand(0.92, 1.08);
     }
-    async function end(win, why) {
-      if (over) return; over = true;
-      sfx(win ? 'win' : 'lose'); acting = null; drawAll();
-      banner(`<span class="sk">${win ? '승리!' : why || '패배…'}</span>`, true);
-      log(win ? '<span class="hl">승리!</span>' : why || '패배…');
-      await sleep(fast() ? 700 : 1300);
+
+    // ---- 메인 60fps 루프 ----
+    let introT = 0.75;
+    let lastTs = performance.now();
+    let dockTick = 0;
+
+    banner(E.some(e => e.boss) ? '<span class="sk">강적 출현!</span>' : '<span class="sk">작전 개시</span>', true);
+    setTimeout(hideBanner, 750);
+    renderDock();
+
+    function step(now) {
+      if (over) return;
+      const rawDt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      const dt = cutinBusy ? 0 : rawDt * SPEED_MULT[speed];
+      elapsed += dt;
+
+      // 타이머 업데이트
+      const tm = $('#btTimer', ov);
+      if (tm) {
+        if (limitSec) {
+          const left = Math.max(0, Math.ceil(limitSec - elapsed));
+          tm.textContent = `남은 ${left}s`;
+          tm.classList.toggle('low', left <= 10);
+          if (left <= 0) { finish(false, '시간 초과…'); return; }
+        } else {
+          const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+          const ss = String(Math.floor(elapsed % 60)).padStart(2, '0');
+          tm.textContent = `${mm}:${ss}`;
+        }
+      }
+
+      if (introT > 0) {
+        introT = Math.max(0, introT - dt);
+        const k = 1 - introT / 0.75;
+        const ease = 1 - Math.pow(1 - k, 3);
+        A.forEach(a => { a.x = (-70) + (a.homeX + 70) * ease; a.state = introT > 0.05 ? 'walk' : 'idle'; });
+        E.forEach(e => { e.x = 1040 + (e.homeX - 1040) * ease; e.state = introT > 0.05 ? 'walk' : 'idle'; });
+      } else if (!cutinBusy) {
+        // 전투 시뮬레이션 틱
+        stampEn = Math.min(STAMP_MAX, stampEn + dt * 6.5);
+        for (const u of [...alive(A), ...alive(E)]) {
+          u.hopT += dt;
+          if (u.flashT > 0) u.flashT = Math.max(0, u.flashT - dt);
+          if (u.stT > 0) { u.stT = Math.max(0, u.stT - dt); if (u.stT === 0) u.state = 'idle'; }
+          u.kbX *= Math.pow(0.02, dt);
+          u.lungeX *= Math.pow(0.008, dt);
+          u.lungeY *= Math.pow(0.008, dt);
+          if (u.bufT > 0) { u.bufT -= dt; if (u.bufT <= 0) u.buf = 0; }
+          if (u.tauntT > 0) u.tauntT = Math.max(0, u.tauntT - dt);
+          if (u.markT > 0) { u.markT -= dt; if (u.markT <= 0) u.mark = 0; }
+          if (u.broken) {
+            u.breakT -= dt;
+            if (u.breakT <= 0) { u.broken = false; u.tough = u.mtough; }
+          }
+          if (u.bleedT > 0) {
+            u.bleedT -= dt; u.bleedTick -= dt;
+            if (u.bleedTick <= 0 && u.hp > 0) {
+              u.bleedTick = 1.4;
+              u.hp = Math.max(0, u.hp - u.bleed);
+              addFloat(u.x, u.y - 72, `-${n0(u.bleed)}`, '#ff5c6c');
+            }
+          }
+          if (u.broken) continue;
+          u.cd -= dt;
+          if (u.cd <= 0) performAttack(u);
+        }
+
+        // 투사체 업데이트
+        for (let i = projs.length - 1; i >= 0; i--) {
+          const p = projs[i];
+          const tx = p.dst.x, ty = p.dst.y - 46;
+          const dx = tx - p.x, dy = ty - p.y, dist = Math.hypot(dx, dy);
+          if (dist < p.spd * dt + 18 || p.dst.hp <= 0) {
+            if (p.dst.hp > 0) calcDmg(p.src, p.dst, p.mult);
+            projs.splice(i, 1);
+          } else {
+            p.x += (dx / dist) * p.spd * dt;
+            p.y += (dy / dist) * p.spd * dt;
+          }
+        }
+
+        // AUTO ON일 때 필살기 & 「存」 인장 자동 사용
+        if (auto && !cutinBusy) {
+          if (stampEn >= STAMP_MAX) castStamp();
+          const ready = alive(A).find(a => !a.pas && a.en >= ULT_MAX);
+          if (ready) castUlt(ready);
+        }
+
+        if (!alive(E).length) { finish(true); return; }
+        if (!alive(A).length) { finish(false); return; }
+      }
+
+      // 파티클 & 데미지 숫자 업데이트
+      if (shakeT > 0) shakeT = Math.max(0, shakeT - rawDt);
+      if (stampFxT > 0) stampFxT = Math.max(0, stampFxT - rawDt);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * rawDt; pt.y += pt.vy * rawDt; pt.vy += 260 * rawDt; pt.life -= rawDt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+      for (let i = floats.length - 1; i >= 0; i--) {
+        const fl = floats[i];
+        fl.y += fl.vy * rawDt; fl.vy *= 0.94; fl.life -= rawDt;
+        if (fl.life <= 0) floats.splice(i, 1);
+      }
+
+      dockTick += rawDt;
+      if (dockTick >= 0.12) { dockTick = 0; renderDock(); }
+
+      drawCanvas(elapsed);
+      requestAnimationFrame(step);
+    }
+
+    function drawCanvas(t) {
+      ctx.clearRect(0, 0, 960, 540);
+      ctx.save();
+      if (shakeT > 0) {
+        const mag = shakeT * 26;
+        ctx.translate(rand(-mag, mag), rand(-mag, mag));
+      }
+
+      // 반투명 지면 밴드 (배경 이미지 위에 자연스럽게 녹아듦)
+      const grd = ctx.createLinearGradient(0, 275, 0, 445);
+      grd.addColorStop(0, 'rgba(14,12,22,0)');
+      grd.addColorStop(0.35, 'rgba(16,14,26,0.42)');
+      grd.addColorStop(1, 'rgba(10,9,18,0.72)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 275, 960, 175);
+
+      // Y-정렬해서 깊이감 있게 렌더
+      const all = [...A, ...E].sort((a, b) => a.y - b.y);
+      for (const u of all) {
+        if (u.hp <= 0) continue;
+        const ux = u.x + u.kbX + u.lungeX;
+        const uy = u.y + u.lungeY;
+
+        // 바닥 그림자
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath();
+        ctx.ellipse(ux, uy + 2, u.boss ? 42 : 24, u.boss ? 10 : 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (u.side === 'a') {
+          const im = _spriteImgs.get(u.id);
+          const meta = _spriteMeta?.[u.id];
+          if (im && meta) {
+            const anim = meta.anims[u.state] || meta.anims.idle;
+            const fi = anim.start + (Math.floor((t * 1000) / anim.ms) % anim.count);
+            // 발바닥 기준 스쿼시&스트레치 + 걷기 호프
+            let sx = 1, sy = 1, hop = 0, rot = 0;
+            if (u.state === 'idle') {
+              const s = Math.sin(t * 4.2 + u.hopT);
+              sx = 1 - 0.025 * s; sy = 1 + 0.03 * s;
+            } else if (u.state === 'walk') {
+              hop = -Math.abs(Math.sin(t * 12 + u.hopT)) * 9;
+              rot = -0.05;
+            } else if (u.state === 'attack') {
+              sx = 1.06; sy = 0.96; rot = -0.07;
+            } else if (u.state === 'hit') {
+              rot = 0.14;
+            }
+            const drawSz = 112;
+            ctx.save();
+            ctx.translate(ux, uy + hop);
+            ctx.rotate(rot);
+            ctx.scale(sx, sy);
+            if (u.flashT > 0) ctx.filter = 'brightness(2.2)';
+            ctx.drawImage(im, fi * meta.frameW, 0, meta.frameW, meta.frameH, -drawSz / 2, -drawSz + 6, drawSz, drawSz);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = ELEM_COL[u.elem] || '#fff';
+            ctx.fillRect(ux - 18, uy - 58, 36, 56);
+          }
+          // 보호막 오라
+          if (u.shield > 0) {
+            ctx.strokeStyle = 'rgba(125,211,252,0.75)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(ux, uy - 44, 34, 44, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else {
+          if (u.img) {
+            const h = u.boss ? 124 : 84, w = h * (u.img.width / u.img.height);
+            const bob = Math.sin(t * 5 + u.hopT) * 3;
+            ctx.save();
+            ctx.translate(ux, uy + bob);
+            if (u.flashT > 0) ctx.filter = 'brightness(2.4)';
+            ctx.drawImage(u.img, -w / 2, -h, w, h);
+            ctx.restore();
+          } else {
+            drawPixelFoe(ctx, u, t);
+          }
+        }
+
+        // 머리 위 미니 HP바 & 브레이크 게이지
+        const bw = u.boss ? 86 : 54, bx = ux - bw / 2, by = uy - (u.boss ? 128 : 104);
+        ctx.fillStyle = 'rgba(10,10,16,0.78)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+        ctx.fillStyle = u.side === 'a' ? '#58e396' : (u.boss ? '#ff5c6c' : '#ff8c66');
+        ctx.fillRect(bx, by, bw * Math.max(0, u.hp / u.mhp), 5);
+        if (u.side === 'e') {
+          const pw = bw / u.mtough;
+          for (let k = 0; k < u.mtough; k++) {
+            ctx.fillStyle = u.broken ? '#ffd166' : (k < u.tough ? '#e2e8f0' : 'rgba(255,255,255,0.18)');
+            ctx.fillRect(bx + k * pw, by + 7, pw - 1.5, 3);
+          }
+        }
+      }
+
+      // 투사체 렌더
+      for (const p of projs) {
+        ctx.fillStyle = p.c1;
+        ctx.fillRect(p.x - 10, p.y - 4, 20, 8);
+        ctx.fillStyle = p.c2;
+        ctx.fillRect(p.x - 6, p.y - 2, 14, 4);
+      }
+
+      // 파티클 렌더
+      for (const pt of particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // 관리관 「存」 거대 붉은 도장 스탬프 이펙트
+      if (stampFxT > 0) {
+        const prog = 1 - stampFxT / 0.85;
+        const sc = prog < 0.18 ? (2.2 - prog * 6.5) : 1.0;
+        const alpha = prog > 0.65 ? (1 - (prog - 0.65) / 0.35) : 0.92;
+        ctx.save();
+        ctx.translate(480, 265);
+        ctx.scale(sc, sc);
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.strokeStyle = '#d9383a';
+        ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.arc(0, 0, 74, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(217,56,58,0.18)';
+        ctx.fill();
+        ctx.fillStyle = '#e63946';
+        ctx.font = '900 84px "MaruBuri", serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('存', 0, 4);
+        ctx.restore();
+      }
+
+      // 떠오르는 데미지/회복/상태 텍스트
+      for (const fl of floats) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, fl.life / fl.max * 1.4);
+        ctx.font = fl.big ? '900 22px "Pretendard", sans-serif' : '800 16px "Pretendard", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(12,10,18,0.9)';
+        ctx.strokeText(fl.text, fl.x, fl.y);
+        ctx.fillStyle = fl.color;
+        ctx.fillText(fl.text, fl.x, fl.y);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    async function finish(win, why) {
+      if (over) return;
+      over = true;
+      sfx(win ? 'win' : 'lose');
+      renderDock();
+      banner(`<span class="sk">${win ? '작전 성공!' : why || '작전 실패…'}</span>`, true);
+      await sleep(speed === 3 ? 650 : 1150);
       ov.hidden = true; ov.innerHTML = '';
-      resolve({ win, rounds: turns, why, alive: alive(A).map(a => a.c.id) });
+      resolve({ win, rounds: Math.max(1, Math.round(elapsed)), why, alive: alive(A).map(a => a.id) });
     }
-    $('#foes', ov).onclick = e => { const f = e.target.closest('[data-f]'); if (!f) return; const t = E[+f.dataset.f]; if (t.hp > 0) { target = t; drawFoes(); $('#cmd', ov).redraw?.(); sfx('btn'); } };
-    $('#allies', ov).onclick = e => {
-      const b = e.target.closest('[data-a]'); if (!b || over) return;
-      const a = A[+b.dataset.a];
-      if (a.hp <= 0 || a.en < ULT_MAX || ultQ.includes(a)) return;
-      ultQ.push(a); sfx('btn'); drawAll();
-      if (waiting) waiting('ult');
+
+    // UI 이벤트
+    $('#pxDock', ov).onclick = e => {
+      const btn = e.target.closest('[data-a]');
+      if (!btn || over) return;
+      castUlt(A[+btn.dataset.a]);
     };
-    $('#btAuto', ov).onclick = e => { auto = !auto; S.settings.auto = auto; save(); e.target.textContent = auto ? '자동 ON' : '자동 OFF'; e.target.classList.toggle('on', auto); if (auto && waiting) waiting(aiCmd(cur)); };
-    $('#btSpd', ov).onclick = e => { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; S.settings.speed = speed; save(); e.target.textContent = 'x' + SPEED[speed]; $('.battle', ov).classList.toggle('fast', fast()); if (fast()) hideBanner(); };
-    $('#btRun', ov).onclick = async () => { if (await confirmBox('<h3>후퇴할까요?</h3><p class="muted">이번 전투는 패배로 처리돼요.</p>', '후퇴')) { if (waiting) waiting('atk'); end(false); } };
-    loop();
+    $('#pxStamp', ov).onclick = () => castStamp();
+    $('#btAuto', ov).onclick = e => {
+      auto = !auto; S.settings.auto = auto; save();
+      e.target.textContent = auto ? 'AUTO ON' : 'AUTO OFF';
+      e.target.classList.toggle('on', auto);
+    };
+    $('#btSpd', ov).onclick = e => {
+      speed = speed === 1 ? 2 : speed === 2 ? 3 : 1;
+      S.settings.speed = speed; save();
+      e.target.textContent = 'x' + speed;
+      $('.battle', ov).classList.toggle('fast', speed === 3);
+    };
+    $('#btRun', ov).onclick = async () => {
+      if (await confirmBox('<h3>후퇴할까요?</h3><p class="muted">이번 전투는 패배로 처리돼요.</p>', '후퇴')) finish(false);
+    };
+
+    requestAnimationFrame(step);
   });
 }

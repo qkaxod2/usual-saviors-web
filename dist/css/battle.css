@@ -1,90 +1,76 @@
 /* =========================================================
-   타임라인 전투: 타임라인 · 필살기 게이지 · 컷인
+   2D 횡스크롤 SD 픽셀 오토배틀러 + 관리관 「存」 인장 HUD
    ========================================================= */
 
-/* 타임라인: 다음 차례들을 왼쪽부터 */
-.tlb .bt-order{gap:3px}
-.tlb .bt-order .oc{padding:2px 7px 2px 2px}
-.tlb .bt-order .oc.ultq{border-color:var(--gold);background:rgba(60,44,8,.85);box-shadow:0 0 10px rgba(255,209,102,.5);margin-right:6px}
-.tlb .bt-order .oc .ut{font-size:9px;color:#1a1204;background:var(--gold);border-radius:99px;padding:0 5px;margin-left:2px}
-.tlb .bt-order .oc.stun{opacity:.55;border-style:dashed}
+.battle.pxb{position:relative;width:100%;height:100%;overflow:hidden;display:block}
+.battle.pxb #btCanvas{position:absolute;inset:0;width:960px;height:540px;image-rendering:pixelated;z-index:2;pointer-events:none}
+.battle.pxb .bt-top{position:relative;z-index:10;display:flex;align-items:center;gap:8px;padding:10px 14px;background:linear-gradient(180deg,rgba(10,12,20,.78),rgba(10,12,20,0))}
+.battle.pxb .bt-round.low{color:var(--warn);font-weight:800}
 
-/* 명령: 힌트 줄 */
-.tlb .cmd .hint{grid-column:1/-1;font-size:10px;color:var(--tx2);text-align:right}
-.tlb .cmd .btn .cost{background:rgba(111,211,255,.25)}
+/* 하단 컴팩트 필살기 도크 + 「存」 결재 인장 버튼 */
+.px-hud{position:absolute;left:14px;right:14px;bottom:10px;z-index:12;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;pointer-events:none}
+.px-dock{display:flex;gap:8px;pointer-events:auto}
+.px-card{position:relative;display:flex;align-items:center;gap:8px;width:168px;padding:6px 8px;border-radius:10px;
+  background:rgba(16,18,28,.86);border:1.5px solid rgba(255,255,255,.14);color:var(--tx);text-align:left;cursor:pointer;
+  transition:transform .12s ease,border-color .15s ease,box-shadow .15s ease}
+.px-card:hover:not(.dead){transform:translateY(-2px);border-color:rgba(255,255,255,.35)}
+.px-card.dead{opacity:.42;filter:grayscale(1);cursor:default}
+.px-card.ult{border-color:var(--gold);box-shadow:0 0 16px rgba(255,209,102,.55),inset 0 0 12px rgba(255,209,102,.2)}
+.pc-art{width:42px;height:42px;border-radius:8px;overflow:hidden;flex:0 0 42px;background:rgba(255,255,255,.06);display:grid;place-items:center;font-weight:800}
+.pc-art img{width:100%;height:100%;object-fit:cover;object-position:center top}
+.pc-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pc-nm{font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}
+.pc-nm .el{font-size:9px;padding:0 4px}
+.pc-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.pc-bar i{display:block;height:100%;border-radius:99px;transition:width .12s linear}
+.pc-bar.hp i{background:linear-gradient(90deg,#3ec97c,#6cf0a6)}
+.pc-bar.sh{height:3px}.pc-bar.sh i{background:#7dd3fc}
+.pc-bar.en{height:4px}.pc-bar.en i{background:linear-gradient(90deg,#b98a2e,var(--gold))}
+.pc-bar.en.full i{background:linear-gradient(90deg,var(--gold),#fff6d6,var(--gold));background-size:200% 100%;animation:ensh 1.1s linear infinite}
+.pc-pas{font-size:9px;color:var(--gold);font-weight:700;letter-spacing:.04em}
+.pc-ult{position:absolute;top:-8px;right:6px;font-size:10px;font-weight:900;color:#1a1204;background:var(--gold);padding:1px 7px;border-radius:99px;box-shadow:0 2px 8px rgba(255,209,102,.65)}
 
-/* 필살기 게이지와 준비된 카드 */
-.ally .bar.en{height:4px;margin-top:3px;background:rgba(255,255,255,.08)}
-.ally .bar.en i{background:linear-gradient(90deg,#b98a2e,var(--gold))}
-.ally .bar.en.full i{background:linear-gradient(90deg,var(--gold),#fff6d6,var(--gold));background-size:200% 100%;animation:ensh 1.2s linear infinite}
+/* 관리관 「存」 결재 인장 버튼 */
+.px-stamp{pointer-events:auto;position:relative;width:86px;height:86px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#4a181e,#220a0e);border:2.5px solid rgba(230,57,70,.45);
+  color:#f8d4d6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  cursor:default;opacity:.75;transition:transform .14s ease,box-shadow .18s ease,opacity .15s ease}
+.px-stamp .st-ch{font-family:var(--serif);font-size:30px;font-weight:900;line-height:1;color:#ff8a8e}
+.px-stamp .st-lb{font-size:9px;font-weight:700;letter-spacing:.04em;opacity:.85}
+.px-stamp .st-bar{width:50px;height:4px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:2px}
+.px-stamp .st-bar i{display:block;height:100%;background:linear-gradient(90deg,#d9383a,#ff7578);transition:width .12s linear}
+.px-stamp.ready{opacity:1;cursor:pointer;border-color:#ff6b6b;background:radial-gradient(circle at 35% 30%,#a61c24,#5c0d14);
+  box-shadow:0 0 22px rgba(230,57,70,.75),inset 0 0 14px rgba(255,170,170,.3);animation:stpulse 1.2s ease-in-out infinite}
+.px-stamp.ready .st-ch{color:#fff}
+.px-stamp.ready:hover{transform:scale(1.06)}
+.px-stamp.ready:active{transform:scale(.95)}
+@keyframes stpulse{0%,100%{box-shadow:0 0 18px rgba(230,57,70,.7)}50%{box-shadow:0 0 30px rgba(255,107,107,.95)}}
 @keyframes ensh{to{background-position:-200% 0}}
-.ally.ult{border-color:var(--gold);box-shadow:0 0 16px rgba(255,209,102,.55),inset 0 0 18px rgba(255,209,102,.25);cursor:pointer}
-.ally.ult::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,240,200,.35) 45%,transparent 60%);background-size:250% 100%;animation:ultsh 1.8s ease-in-out infinite}
-@keyframes ultsh{0%{background-position:120% 0}60%,100%{background-position:-120% 0}}
-.ally.ultq{border-color:#fff;box-shadow:0 0 22px rgba(255,209,102,.9)}
-.ally .ultb{position:absolute;left:0;right:0;top:0;z-index:4;font-size:11px;font-weight:900;color:#1a1204;text-align:center;padding:3px 0;
-  background:linear-gradient(90deg,#c99a2e,var(--gold),#c99a2e);box-shadow:0 2px 10px rgba(255,209,102,.6);letter-spacing:.08em}
-.ally.ultq .ultb{background:#fff;animation:none}
 
-/* 속성 칩: 두 글자 이름의 첫 글자만 */
-.ally .an .el,.foe .fn .el,.cutin .el{font-size:9px}
-
-/* ---- 컷인: 페르소나식 눈 띠 하나 ---- */
+/* ---- 필살기 컷인 (페르소나식 눈 띠) ---- */
 .cutin{position:absolute;inset:0;z-index:30;pointer-events:none;overflow:hidden;display:none;--cc:var(--ac);--cd:#06080e}
 .cutin.on{display:block;pointer-events:auto;cursor:pointer}
-.cutin.c-신앙,.cutmini.c-신앙{--cc:#f2c14e;--cd:#2a1d04}.cutin.c-망각,.cutmini.c-망각{--cc:#a27cff;--cd:#160b33}.cutin.c-해석,.cutmini.c-해석{--cc:#4fc3ff;--cd:#04203a}
-.cutin img,.cutmini img{position:absolute;max-width:none;pointer-events:none;user-select:none}
+.cutin.c-신앙{--cc:#f2c14e;--cd:#2a1d04}.cutin.c-망각{--cc:#a27cff;--cd:#160b33}.cutin.c-해석{--cc:#4fc3ff;--cd:#04203a}
+.cutin img{position:absolute;max-width:none;pointer-events:none;user-select:none}
 .cutin .ci-dim{position:absolute;inset:0;background:rgba(3,4,8,.35);animation:ci-dim .18s ease-out both}
 .cutin .ci-eye{position:absolute;left:-60px;top:176px;width:1080px;height:124px;transform:rotate(-4deg);overflow:hidden;
   background:#0b0d14;border-block:4px solid var(--cc);box-shadow:0 6px 0 rgba(0,0,0,.5),0 0 24px color-mix(in srgb,var(--cc) 50%,transparent);
   animation:ci-wipe .22s cubic-bezier(.2,.9,.3,1) both}
 .cutin .ci-eye::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(90deg,var(--cd) 0,transparent 30%,transparent 80%,rgba(0,0,0,.55))}
-.cutin .ci-eyein{position:absolute;inset:0;animation:ci-pan 1s linear both}
+.cutin .ci-eyein{position:absolute;inset:0;animation:ci-pan .8s linear both}
 .cutin .ci-txt{position:absolute;left:40px;top:272px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:560px;
-  animation:ci-txt .26s cubic-bezier(.15,.85,.25,1) .08s both}
+  animation:ci-txt .24s cubic-bezier(.15,.85,.25,1) .06s both}
 .cutin .ci-who{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:900;color:var(--cd);background:var(--cc);
   padding:2px 12px 2px 8px;transform:skewX(-14deg);letter-spacing:.08em}
 .cutin .ci-who .el{transform:skewX(14deg)}
 .cutin .ci-txt b{font-family:var(--serif);font-size:34px;font-weight:900;color:#fff;line-height:1.1;letter-spacing:-.02em;padding:3px 16px 5px 12px;
   background:#05060a;transform:skewX(-14deg) rotate(-4deg);transform-origin:left center;box-shadow:5px 5px 0 var(--cc)}
 .cutin .ci-txt b.long{font-size:26px;white-space:nowrap}
-.cutin .ci-chain{font-size:12px;font-weight:900;color:#1a1204;background:var(--gold);padding:1px 10px;transform:skewX(-14deg);letter-spacing:.1em}
-.cutin.off{animation:ci-off .18s ease-in forwards}
+.cutin.off{animation:ci-off .16s ease-in forwards}
 @keyframes ci-dim{from{opacity:0}}
 @keyframes ci-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes ci-pan{from{transform:translateX(20px)}to{transform:translateX(-20px)}}
 @keyframes ci-txt{from{transform:translateX(-60%);opacity:0}}
 @keyframes ci-off{to{opacity:0}}
-/* 5배속: 카드 위 작은 눈 띠 */
-.cutmini{position:absolute;z-index:31;pointer-events:none;animation:cm-life 1.1s ease-in-out both}
-.cutmini .cm-eye{position:relative;height:38px;margin:0 -6px;overflow:hidden;transform:rotate(-5deg);background:#0b0d14;
-  border-block:2px solid var(--cc);box-shadow:0 0 10px color-mix(in srgb,var(--cc) 60%,transparent);animation:ci-wipe .16s ease-out both}
-.cutmini b{display:block;margin:4px -4px 0;padding:1px 6px;font-size:10px;font-weight:900;color:#fff;background:#05060a;border-left:3px solid var(--cc);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:skewX(-10deg)}
-@keyframes cm-life{0%{opacity:0;transform:translateX(-12px)}12%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
-@media(prefers-reduced-motion:reduce){.cutin *,.cutmini,.cutmini *,.ally.ult::after,.ally .bar.en.full i{animation:none!important}}
-.tlb .bt-round.low{color:var(--warn);font-weight:700}
-
-/* 연출 층: 카드가 다시 그려져도 피해 숫자는 이 층에 남아요 */
-.bt-fx{position:absolute;inset:0;pointer-events:none;z-index:12;overflow:hidden}
-.bt-fx .fxbox{position:absolute}
-.bt-fx .dmg.dl{top:48%;font-size:15px}
-/* 다시 그려진 카드는 남은 시간만큼 피격·돌진 연출을 이어서 재생해요 */
-.hit-anim,.hit-anim .fi,.ally.hit-anim img,.lunge-up,.lunge-down,.heal-anim{animation-delay:var(--fxd,0ms)}
-.ally.heal-anim img{animation:healflash .5s var(--fxd,0ms)}
-@keyframes healflash{0%,35%{filter:brightness(1.25) drop-shadow(0 0 10px rgba(125,255,181,.85))}}
-
-/* 경고 배지는 얼굴을 가리지 않게 카드 윗가장자리로 */
-.ally .inc{top:22px;right:3px;bottom:auto;font-variant-numeric:tabular-nums}
-/* 배지가 있으면 상태 태그 줄은 그 아래로 내려 겹치지 않게 */
-.ally .inc~.sts{top:40px}
-
-/* 살아 있는 적은 조용히 숨 쉬듯 떠 있어요. 셋이 똑같이 움직이지 않게 박자를 어긋내요 */
-.foe:not(.dead):not(.broken) .fi img{animation:foefloat 3.4s ease-in-out infinite;will-change:transform}
-.foe:nth-child(2):not(.dead):not(.broken) .fi img{animation-duration:3.9s;animation-delay:-1.3s}
-.foe:nth-child(3):not(.dead):not(.broken) .fi img{animation-duration:3.1s;animation-delay:-2.2s}
-.foe:nth-child(4):not(.dead):not(.broken) .fi img{animation-duration:3.6s;animation-delay:-.7s}
-@keyframes foefloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.012)}}
-.fast .foe .fi img{animation:none}
-@media(prefers-reduced-motion:reduce){.foe .fi img,.ally.heal-anim img{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.cutin *,.px-stamp.ready,.pc-bar.en.full i{animation:none!important}}
