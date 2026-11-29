@@ -22,9 +22,26 @@ const PROJ_COLOR = {
 };
 const ELEM_COL = { '신앙': '#f2c14e', '망각': '#a27cff', '해석': '#4fc3ff' };
 
-// 전장 이동: 사원·적이 실제로 달려들고, 거리를 재고, 서로 밀어내며 싸워요
+// 전장: 림버스식 교전. 각자 고정 진형에서 대기하다가 돌진 → 타격 → 백스텝으로 돌아와요
 const FIELD = { x0: 34, x1: 926, y0: 298, y1: 408 }; // 발이 설 수 있는 범위
-const MOVE_SPD = 150;                                 // 속도 100 기준 초당 이동 px
+// 사선 진형 칸 (아군 기준, 앞줄부터). 적은 좌우를 뒤집어 써요
+const SLOTS = [[330, 334], [312, 398], [250, 356], [184, 316], [166, 404], [118, 360]];
+const BOSS_SLOTS = [[322, 322], [310, 400], [262, 360], [350, 362]]; // 보스(오른쪽 x 775)가 있을 때 졸개 자리
+function formation(list, side) {
+  const rank = side === 'a' ? (u => (u.role === 'def' ? 3 : u.melee ? 2 : u.role === 'sup' ? 0 : 1)) : (u => (u.boss ? -1 : 0));
+  const order = list.map((u, i) => ({ u, i })).sort((p, q) => rank(q.u) - rank(p.u) || p.i - q.i);
+  const boss = side === 'e' && list.some(u => u.boss);
+  let si = 0;
+  for (const { u } of order) {
+    let x, y;
+    if (u.boss) { x = 185; y = 360; }
+    else {
+      const tbl = boss ? BOSS_SLOTS : SLOTS, sl = tbl[si % tbl.length];
+      x = sl[0] - Math.floor(si / tbl.length) * 24; y = sl[1]; si++;
+    }
+    u.homeX = side === 'a' ? x : 960 - x; u.homeY = y; u.y = y; u.laneY = y;
+  }
+}
 
 // 스프라이트 시트 매니페스트 & 이미지 캐시 (최초 1회 로드)
 let _spriteMeta = null;
@@ -101,10 +118,12 @@ function makeAlly(c, idx, total) {
     melee, ...s, mhp: s.hp, ult, pas,
     en: pas ? 0 : 40, shield: 0, buf: 0, bufT: 0, tauntT: 0,
     x: -70 - idx * 45, y: laneY, homeX: roleX - idx * 14, homeY: laneY,
-    state: 'walk', stT: 0, cd: rand(0.25, 0.7), flashT: 0, kbX: 0, hopT: idx * 0.4,
+    state: 'idle', stT: 0, cd: rand(0.25, 0.7), flashT: 0, kbX: 0, hopT: idx * 0.4,
     lungeX: 0, lungeY: 0,
     range: melee ? rand(84, 96) : (c.role === 'def' ? rand(150, 190) : c.role === 'sup' ? rand(300, 350) : rand(230, 280)),
     face: 1, laneY: laneY, wob: rand(0, 6.28), tgt: null, retT: 0, dashV: 0, kbV: 0, jumpT: 0, jumpD: 0.3, jumpH: 0,
+    vx: 0, vy: 0, sepX: 0, sepY: 0, backT: 0, animT: 0, spdNow: 0, trail: [],
+    ph: 'idle', phT: 0, phD: 1, fx: 0, fy: 0, spot: null, clash: null,
   };
 }
 
@@ -123,14 +142,32 @@ function makeFoe(e, idx, total, scale) {
     tough, mtough: tough, broken: false, breakT: 0,
     buf: 0, bufT: 0, mark: 0, markT: 0, bleed: 0, bleedT: 0, bleedTick: 0,
     x: 1030 + idx * 55, y: laneY, homeX, homeY: laneY,
-    state: 'walk', stT: 0, cd: rand(0.9, 1.5), flashT: 0, kbX: 0, hopT: idx * 0.6,
+    state: 'idle', stT: 0, cd: rand(0.9, 1.5), flashT: 0, kbX: 0, hopT: idx * 0.6,
     lungeX: 0, lungeY: 0, img: null,
     range: e.boss ? 112 : rand(80, 90), face: -1, laneY: laneY, wob: rand(0, 6.28), tgt: null, retT: 0, dashV: 0, kbV: 0, jumpT: 0, jumpD: 0.3, jumpH: 0,
+    vx: 0, vy: 0, sepX: 0, sepY: 0, backT: 0, animT: 0, spdNow: 0, trail: [],
+    ph: 'idle', phT: 0, phD: 1, fx: 0, fy: 0, spot: null, clash: null,
   };
 }
 
 // 점프 높이 (스킬 도약 · 돌진 깡충)
 const jumpY = u => (u.jumpT > 0 ? Math.sin(Math.PI * (1 - u.jumpT / u.jumpD)) * u.jumpH : 0);
+
+// 단계별 몸 자세 (발바닥 기준 기울기·스쿼시&스트레치)
+function pose(u, t) {
+  let sx = 1, sy = 1, rot = 0;
+  const k = u.phD ? Math.min(1, u.phT / u.phD) : 1;
+  if (u.state === 'hit') rot = 0.16 * Math.max(0, 1 - u.animT / 0.18);
+  else if (u.state === 'skill') { sy = 1 + 0.06 * Math.max(0, 1 - u.animT / 0.2); sx = 2 - sy; }
+  else if (u.ph === 'dash') { rot = -0.16 * (1 - k * 0.5); sx = 1.1 - 0.06 * k; sy = 0.92 + 0.05 * k; }
+  else if (u.ph === 'step') rot = -0.06;
+  else if (u.ph === 'windup') { rot = 0.07 * k; sx = 1 + 0.06 * k; sy = 1 - 0.06 * k; }
+  else if (u.ph === 'strike') { const q = Math.min(1, u.phT / 0.06); rot = -0.14 * (1 - q * 0.6); sx = 1.12 - 0.1 * q; sy = 0.92 + 0.07 * q; }
+  else if (u.ph === 'recover') rot = -0.04;
+  else if (u.ph === 'back') rot = 0.1 * Math.sin(Math.PI * k);
+  else { const sn = Math.sin(t * 4.2 + u.hopT); sx = 1 - 0.025 * sn; sy = 1 + 0.03 * sn; }
+  return { sx, sy, rot };
+}
 
 // 픽셀 적(청소부 / 청소부 킹 / 일반 이형) 프로시저럴 도트 렌더러 (이미지가 없을 때 사용)
 function drawPixelFoe(ctx, u, t) {
@@ -138,7 +175,7 @@ function drawPixelFoe(ctx, u, t) {
   ctx.save();
   ctx.translate(u.x + u.kbX + u.lungeX, u.y + u.lungeY - jumpY(u));
   const bob = Math.sin(t * 7 + u.hopT) * 2.5;
-  ctx.scale(s * -(u.face || -1), s);
+  ctx.scale(s * -u.face, s);
   const flash = u.flashT > 0;
   const bodyCol = flash ? '#ffffff' : (u.ai === 'king' ? '#6c7282' : (u.ai === 'swarm' ? '#7e8494' : '#6c5a8a'));
   const darkCol = flash ? '#ffe0e0' : '#262230';
@@ -179,6 +216,7 @@ export function runBattle(opt) {
   return new Promise(async resolve => {
     const A = opt.squad.map((c, i) => makeAlly(c, i, opt.squad.length));
     const E = opt.enemies.map((e, i) => makeFoe(e, i, opt.enemies.length, opt.scale));
+    formation(A, 'a'); formation(E, 'e');
     const cnt = {}; E.forEach(e => { cnt[e.name] = (cnt[e.name] || 0) + 1; });
     const seen = {};
     E.forEach(e => {
@@ -200,6 +238,7 @@ export function runBattle(opt) {
     const projs = [];
     const floats = [];
     const fxs = [];
+    let lastCrit = false, clashCd = 0;
 
     bgm(opt.music || (E.some(e => e.boss) ? (G.prog?.scene?.boss || '보스전') : (G.prog?.scene?.battle || '전투')));
 
@@ -293,6 +332,7 @@ export function runBattle(opt) {
         if (dst.markT > 0) d *= 1 + (dst.mark || 0.25);
       }
       const crit = Math.random() < 0.14;
+      lastCrit = crit;
       d = Math.max(1, Math.round(d * rand(0.92, 1.08) * (crit ? 1.5 : 1)));
       let left = d;
       if (dst.shield > 0 && !pierce) {
@@ -302,7 +342,7 @@ export function runBattle(opt) {
       dst.hp = Math.max(0, dst.hp - left);
       dst.flashT = 0.16;
       dst.kbX = dst.side === 'e' ? 14 : -14;
-      if (dst.state !== 'skill') { dst.state = 'hit'; dst.stT = 0.24; }
+      if (dst.state !== 'skill' && (dst.ph === 'idle' || dst.ph === 'recover')) setState(dst, 'hit', 0.18);
       if (src.side === 'a' && src.pas?.drain && left > 0) {
         const heal = Math.max(1, Math.round(left * src.pas.drain));
         src.hp = Math.min(src.mhp, src.hp + heal);
@@ -312,7 +352,7 @@ export function runBattle(opt) {
         const tDrop = (mult >= 1.5 ? 2 : 1) + (dst.markT > 0 ? 1 : 0);
         dst.tough = Math.max(0, dst.tough - tDrop);
         if (dst.tough === 0) {
-          dst.broken = true; dst.breakT = 4.5;
+          dst.broken = true; dst.breakT = 4.5; hitStop(0.08);
           addFloat(dst.x, dst.y - 108, 'BREAK!', '#ffd166', true, 'brk');
           addFx('brk', dst.x, dst.y - 50, { scale: 3, dur: 0.5 });
           shakeT = 0.18; sfx('break');
@@ -355,7 +395,7 @@ export function runBattle(opt) {
 
     async function castUlt(a) {
       if (over || a.hp <= 0 || a.pas || a.en < ULT_MAX || cutinBusy) return;
-      a.en = 0; a.state = 'skill'; a.stT = 0.55;
+      a.en = 0; setState(a, 'skill', 0.55);
       a.jumpT = a.jumpD = 0.55; a.jumpH = 46;
       await showCutin(a);
       if (over) return;
@@ -363,7 +403,8 @@ export function runBattle(opt) {
       if (!foes.length) return;
       const sk = a.ult, p = sk.power || 1.8;
       const primary = foes.sort((x, y) => x.hp - y.hp)[0];
-      shakeT = 0.22;
+      shakeT = speed === 3 ? 0.12 : 0.22; hitStop(0.07);
+      camPunch(primary.x, primary.y - 40, 1.07, 0.14);
 
       if (sk.selfCost) {
         a.hp = Math.max(1, Math.round(a.hp - a.mhp * sk.selfCost));
@@ -450,7 +491,8 @@ export function runBattle(opt) {
       if (over || stampEn < STAMP_MAX) return;
       stampEn = 0;
       stampFxT = 0.85;
-      shakeT = 0.32;
+      shakeT = speed === 3 ? 0.16 : 0.32;
+      camPunch(480, 300, 1.08, 0.18);
       sfx('skill');
       alive(A).forEach(al => {
         const sh = Math.round(al.mhp * 0.18);
@@ -469,15 +511,24 @@ export function runBattle(opt) {
       renderDock();
     }
 
-    // 노릴 대상: 근접은 가까운 적, 원거리는 맨 앞 적, 적은 도발·약한 아군·가까운 아군 순
+    // 상태가 바뀌면 애니메이션을 처음 프레임부터 재생해요
+    function setState(u, st, t) {
+      if (u.state !== st) u.animT = 0;
+      u.state = st;
+      if (t != null) u.stT = t;
+    }
+    // 히트스톱: 강한 타격 순간 아주 잠깐 멈춰서 손맛을 줘요
+    let stopT = 0;
+    const hitStop = s => { stopT = Math.max(stopT, s); };
+
+    // 노릴 대상: 근접은 덜 붙은 가까운 적, 원거리는 맨 앞 적, 적은 도발·약한 아군·가까운 아군 순
     function pickTarget(u) {
       const targets = u.side === 'a' ? alive(E) : alive(A);
       if (!targets.length) return null;
       const dist = x => Math.hypot(x.x - u.x, (x.y - u.y) * 1.6);
       if (u.side === 'a') {
         if (!u.melee) return targets.sort((x, y) => x.x - y.x)[0];
-        // 근접끼리 한 적에 몰리지 않게, 덜 붙은 적을 먼저 노려요
-        const crowd = x => alive(A).filter(a => a !== u && a.melee && a.tgt === x).length;
+        const crowd = x => alive(A).filter(a => a !== u && a.melee && a.tgt === x && a.ph !== 'idle').length;
         return targets.sort((x, y) => (crowd(x) - crowd(y)) * 140 + dist(x) - dist(y))[0];
       }
       const tt = targets.find(x => x.tauntT > 0);
@@ -486,112 +537,156 @@ export function runBattle(opt) {
       return Math.random() < 0.75 ? targets.sort((x, y) => dist(x) - dist(y))[0] : pick(targets);
     }
     const ranged = u => u.side === 'a' && !u.melee;
-    function inReach(u, d) {
-      if (ranged(u)) return Math.abs(d.x - u.x) < u.range + 90;
-      return Math.abs(d.x - u.x) < u.range + (d.boss ? 34 : 10) && Math.abs(d.y - u.y) < 36;
+    const easeOut = k => 1 - Math.pow(1 - k, 3);
+    const easeInOut = k => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+    const ENGAGED = new Set(['dash', 'windup', 'strike', 'recover']);
+    const cdOf = u => Math.max(0.42, 0.95 * (100 / Math.max(60, u.spd))) * rand(0.9, 1.1);
+    const dustAt = u => addBurst(u.x - u.face * 14, u.y - 3, '#c8c8d2', 4);
+
+    // 한쪽에서 동시에 달려드는 근접은 둘까지 (보스는 둘 몫). 우르르 몰려 겹치지 않고 한 합씩 또렷하게 보여요
+    function canEngage(u) {
+      if (ranged(u)) return true;
+      const busy = (u.side === 'a' ? A : E).filter(m => m.hp > 0 && !ranged(m) && m.ph !== 'idle')
+        .reduce((n, m) => n + (m.boss ? 2 : 1), 0);
+      return busy + (u.boss ? 2 : 1) <= 2;
+    }
+    // 행동 단계: idle → dash → windup → strike → recover → back (원거리는 step → windup → strike → recover → back)
+    function setPh(u, ph, dur) { u.ph = ph; u.phT = 0; u.phD = dur; u.fx = u.x; u.fy = u.y; }
+
+    // 근접이 서는 자리: 대상 바로 앞. 여럿이 한 대상을 노리면 위아래로 나눠 서요
+    function strikeSpot(u, d) {
+      const k = [...A, ...E].filter(m => m !== u && m.hp > 0 && m.tgt === d && ENGAGED.has(m.ph) && !m.clash).length;
+      const offY = [0, -30, 30, -54, 54][k % 5];
+      const gap = 72 + (d.boss ? 30 : 0) + (u.boss ? 30 : 0) + (k ? 10 : 0);
+      return { x: d.x - u.face * gap, y: Math.max(FIELD.y0, Math.min(FIELD.y1, d.y + offY)) };
     }
 
-    // 이동: 목표 지점으로 걷고, 돌진·넉백을 물리로 처리하고, 서로 겹치지 않게 밀어내요
-    function moveUnits(dt) {
-      const L = [...alive(A), ...alive(E)];
-      for (const u of L) {
-        if (u.jumpT > 0) u.jumpT = Math.max(0, u.jumpT - dt);
-        // 돌진 · 넉백 속도
-        if (u.dashV) { u.x += u.dashV * dt; u.dashV *= Math.pow(0.002, dt); if (Math.abs(u.dashV) < 8) u.dashV = 0; }
-        if (u.kbV) { u.x += u.kbV * dt; u.kbV *= Math.pow(0.004, dt); if (Math.abs(u.kbV) < 8) u.kbV = 0; }
-        if (u.broken || u.state === 'skill' || u.state === 'hit' || u.state === 'attack') continue;
-        u.retT -= dt;
-        if (!u.tgt || u.tgt.hp <= 0 || u.retT <= 0) {
-          u.tgt = pickTarget(u); u.retT = rand(1.4, 2.6);
-          // 근접은 대상의 앞·뒤 중 비어 있는 쪽으로 돌아 들어가요 (협공)
-          if (u.tgt && !ranged(u)) {
-            const mates = (u.side === 'a' ? alive(A) : alive(E)).filter(m => m !== u && m.tgt === u.tgt && !ranged(m));
-            const near = Math.sign(u.x - u.tgt.x) || (u.side === 'a' ? -1 : 1);
-            const used = mates.filter(m => m.flank === near).length;
-            const room = near === 1 ? u.tgt.x < FIELD.x1 - 90 : u.tgt.x > FIELD.x0 + 90;
-            u.flank = used >= 1 && mates.filter(m => m.flank === -near).length < used && room ? -near : near;
-          }
-        }
-        const d = u.tgt;
-        if (!d) continue;
-        const dir = Math.sign(d.x - u.x) || u.face;
-        u.face = dir;
-        let tx, ty;
-        if (ranged(u)) {
-          // 원거리: 사거리를 유지하며 위아래로 자리를 옮기고, 적이 붙으면 뒤로 빠져요
-          tx = d.x - dir * u.range;
-          ty = u.laneY + Math.sin(elapsed * 0.8 + u.wob) * 26;
-          const close = alive(E).some(f => Math.abs(f.x - u.x) < 120 && Math.abs(f.y - u.y) < 50);
-          if (close) tx = u.x - dir * 90;
-        } else {
-          // 근접: 대상 옆으로 파고들어 각도를 바꿔 가며 붙어요
-          const gap = u.side === 'a' && u.role === 'def' ? u.range * 0.75 : u.range * 0.85;
-          const side = u.flank || -dir;
-          tx = d.x + side * gap;
-          ty = d.y + Math.sin(elapsed * 1.4 + u.wob) * 14;
-          // 돌아 들어갈 때는 대상과 부딪히지 않게 위아래로 비켜 지나가요
-          if (Math.sign(u.x - d.x) !== side && Math.abs(u.x - d.x) < gap + 20) ty = d.y + (u.y <= d.y ? -48 : 48);
-        }
-        const dx = tx - u.x, dy = ty - u.y, dist = Math.hypot(dx, dy);
-        const sp = MOVE_SPD * (u.boss ? 0.55 : 1) * Math.min(1.35, Math.max(0.75, (u.spd || 100) / 100));
-        if (dist > 5) {
-          const k = Math.min(1, sp * dt / dist);
-          u.x += dx * k; u.y += dy * k;
-          u.state = dist > 12 ? 'walk' : 'idle';
-        } else if (u.state === 'walk') u.state = 'idle';
+    function startAction(u) {
+      const d = pickTarget(u);
+      if (!d) return;
+      u.tgt = d;
+      if (ranged(u)) { setPh(u, 'step', 0.1); u.spot = { x: u.homeX + u.face * 22, y: u.homeY }; return; }
+      // 합: 서로 근접인데 상대도 곧 공격하려던 참이면 둘이 전장 중앙에서 정면 충돌해요
+      if (!ranged(d) && d.ph === 'idle' && !d.broken && d.cd <= 0.25 && d.state !== 'skill' && clashCd <= 0) {
+        const midX = (u.x + d.x) / 2, midY = (u.y + d.y) / 2;
+        const half = 30 + (u.boss || d.boss ? 24 : 0);
+        d.tgt = u;
+        u.clash = { mate: d, lead: true }; d.clash = { mate: u, lead: false };
+        const dur = rand(0.17, 0.2);
+        setPh(u, 'dash', dur); setPh(d, 'dash', dur);
+        u.spot = { x: midX - u.face * half, y: midY }; d.spot = { x: midX - d.face * half, y: midY };
+        clashCd = 1.4;
+        dustAt(u); dustAt(d);
+        return;
       }
-      // 밀어내기: 같은 편은 위아래로 흩어지고, 맞붙은 적과는 좌우 간격을 지켜요
-      const push = Math.min(1, dt * 14);
-      for (let i = 0; i < L.length; i++) {
-        for (let j = i + 1; j < L.length; j++) {
-          const a = L[i], b = L[j];
-          const big = a.boss || b.boss;
-          // 스프라이트가 세로로 길어서, 같은 편은 위아래로 꽤 떨어져 있어도 좌우로 벌려요
-          const minX = a.side === b.side ? (big ? 100 : 70) : (big ? 108 : 76);
-          const minY = a.side === b.side ? (big ? 80 : 66) : (big ? 46 : 40);
-          const dx = b.x - a.x, dy = b.y - a.y;
-          if (Math.abs(dx) >= minX || Math.abs(dy) >= minY) continue;
-          const ox = minX - Math.abs(dx), oy = minY - Math.abs(dy);
-          if (a.side === b.side) {
-            const sx = (dx === 0 ? (i % 2 ? 1 : -1) : Math.sign(dx)) * ox * 0.5 * push;
-            const sy = (dy === 0 ? (i % 2 ? 1 : -1) : Math.sign(dy)) * Math.min(oy, 12) * 0.25 * push;
-            const wa = a.boss ? 0.25 : 1, wb = b.boss ? 0.25 : 1;
-            a.x -= sx * wa; b.x += sx * wb; a.y -= sy; b.y += sy;
-          } else {
-            const sx = (dx === 0 ? (a.side === 'a' ? 1 : -1) : Math.sign(dx)) * ox * 0.5 * push;
-            const wa = a.boss ? 0.25 : 1, wb = b.boss ? 0.25 : 1;
-            a.x -= sx * wa; b.x += sx * wb;
-          }
-        }
-      }
-      for (const u of L) {
-        u.x = Math.max(FIELD.x0, Math.min(FIELD.x1, u.x));
-        u.y = Math.max(FIELD.y0, Math.min(FIELD.y1, u.y));
-      }
+      u.spot = null;
+      setPh(u, 'dash', rand(0.16, 0.22) * (u.boss ? 1.25 : 1));
+      dustAt(u);
     }
 
-    function performAttack(u, dst) {
-      if (!dst) return;
-      u.face = Math.sign(dst.x - u.x) || u.face;
-      u.state = 'attack'; u.stT = 0.34;
+    // 적을 바라본 채 포물선을 그리며 자기 진형으로 백스텝
+    function toBack(u) {
+      u.clash = null;
+      const far = Math.hypot(u.homeX - u.x, u.homeY - u.y);
+      if (ranged(u) || far < 30) { setPh(u, 'back', 0.16); return; }
+      setPh(u, 'back', rand(0.22, 0.28));
+      u.jumpT = u.jumpD = u.phD; u.jumpH = u.boss ? 10 : rand(18, 24);
+    }
+
+    function doStrike(u, d) {
       sfx('hit');
-
-      if (u.side === 'a' && !u.melee) {
-        // 원거리 투사체 발사
+      u.cd = cdOf(u);
+      if (ranged(u)) {
         const cols = PROJ_COLOR[u.id] || [ELEM_COL[u.elem] || '#ffd166', '#ffffff'];
-        projs.push({ src: u, dst, x: u.x + 28 * u.face, y: u.y - 46 - jumpY(u), spd: 680, c1: cols[0], c2: cols[1], mult: 1.0 });
-        u.kbV = -u.face * 70; // 쏘고 살짝 밀려나요
-      } else {
-        // 근접 돌진 타격
-        u.lungeX = (dst.x - u.x) * 0.2;
-        u.lungeY = (dst.y - u.y) * 0.3;
-        u.dashV = u.face * (u.boss ? 260 : 420);   // 한 걸음 파고들기
-        u.jumpT = u.jumpD = 0.26; u.jumpH = u.boss ? 6 : 14;
-        dst.kbV = u.face * (u.boss ? 260 : 150) * (dst.boss ? 0.3 : 1);   // 맞은 쪽은 뒤로 밀려나요
-        addFx('slash', dst.x + (u.side === 'a' ? -10 : 10), dst.y - 52, { color: u.side === 'a' ? (ELEM_COL[u.elem] || '#ffffff') : '#ff8c66', scale: u.boss ? 3 : 2, flip: u.side === 'e', dur: 0.24 });
-        calcDmg(u, dst, u.boss ? 1.15 : 1.0, u.ai === 'swarm');
+        projs.push({ src: u, dst: d, x: u.x + 28 * u.face, y: u.y - 46 - jumpY(u), spd: 1100, c1: cols[0], c2: cols[1], mult: 1.0 });
+        u.kbX = -u.face * 10;   // 쏘고 살짝 반동
+        return;
       }
-      u.cd = Math.max(0.55, 1.35 * (100 / Math.max(60, u.spd))) * rand(0.92, 1.08);
+      u.lungeX = u.face * 16;   // 전방으로 살짝 파고들며
+      addFx('slash', d.x + (u.side === 'a' ? -10 : 10), d.y - 52, { color: u.side === 'a' ? (ELEM_COL[u.elem] || '#ffffff') : '#ff8c66', scale: u.boss ? 3 : 2, flip: u.side === 'e', dur: 0.24 });
+      calcDmg(u, d, u.boss ? 1.15 : 1.0, u.ai === 'swarm');
+      hitStop(lastCrit ? 0.075 : 0.045);
+      if (lastCrit) camPunch(d.x, d.y - 40, 1.05, 0.08);
+    }
+
+    // 합 판정: 금빛 스파크 → 서로 튕김 → 우위 쪽이 바로 후속 일격
+    function resolveClash(p, q) {
+      const cx = (p.x + q.x) / 2, cy = (p.y + q.y) / 2 - 50;
+      addFx('hit', cx, cy, { color: '#ffd166', scale: 4, dur: 0.32 });
+      addFx('ring', cx, cy, { color: '#ffe27a', start: 2, frames: 4, scale: 3, dur: 0.32 });
+      addBurst(cx, cy, '#ffd166', 18);
+      addFloat(cx, cy - 34, '합!', '#ffd166', true);
+      sfx('hit');
+      hitStop(0.07); shakeT = Math.max(shakeT, speed === 3 ? 0.1 : 0.16);
+      camPunch(cx, cy + 40, 1.08, 0.12);
+      p.kbX = -p.face * 24; q.kbX = -q.face * 24;
+      const pow = u => u.atk * (1 + (u.buf || 0)) * (u.spd || 100) / 100 * (u.side === 'a' ? 1.2 : 1) * rand(0.85, 1.15);
+      const [w, l] = pow(p) >= pow(q) ? [p, q] : [q, p];
+      w.clash = null; l.clash = null;
+      w.tgt = l;
+      setPh(w, 'windup', 0.07);
+      setPh(l, 'recover', 0.24); setState(l, 'hit', 0.24);
+      l.cd = cdOf(l);
+    }
+
+    function updatePhase(u, dt) {
+      if (u.jumpT > 0) u.jumpT = Math.max(0, u.jumpT - dt);
+      if (u.ph === 'idle') {
+        // 진형에서 숨만 골라요 (배회·떨림 없음)
+        const k = Math.min(1, dt * 10);
+        u.x += (u.homeX - u.x) * k; u.y += (u.homeY - u.y) * k;
+        return;
+      }
+      u.phT += dt;
+      const k = Math.min(1, u.phT / u.phD);
+      const d = u.tgt, lost = !d || d.hp <= 0;
+      switch (u.ph) {
+        case 'dash': {
+          if (u.clash ? u.clash.mate.hp <= 0 || (!u.clash.lead && u.phT > u.phD + 0.3) : lost) { toBack(u); return; }
+          const to = u.spot || strikeSpot(u, d), e = easeOut(k);
+          u.x = u.fx + (to.x - u.fx) * e; u.y = u.fy + (to.y - u.fy) * e;
+          if (k < 1 && Math.random() < dt * 40) addBurst(u.x - u.face * 12, u.y - 2, '#b8b8c4', 1);
+          if (k >= 1) {
+            if (!u.clash) setPh(u, 'windup', rand(0.08, 0.11));
+            else if (u.clash.lead) resolveClash(u, u.clash.mate);
+          }
+          break;
+        }
+        case 'step':
+          u.x = u.fx + (u.spot.x - u.fx) * easeOut(k);
+          if (k >= 1) setPh(u, 'windup', 0.1);
+          break;
+        case 'windup':
+          if (lost) { toBack(u); return; }
+          if (k >= 1) { setPh(u, 'strike', rand(0.14, 0.18)); doStrike(u, d); }
+          break;
+        case 'strike':
+          if (k >= 1) setPh(u, 'recover', 0.08);
+          break;
+        case 'recover':
+          if (k >= 1) toBack(u);
+          break;
+        case 'back': {
+          const e = easeInOut(k);
+          u.x = u.fx + (u.homeX - u.fx) * e; u.y = u.fy + (u.homeY - u.fy) * e;
+          if (k >= 1) { u.ph = 'idle'; u.x = u.homeX; u.y = u.homeY; }
+          break;
+        }
+      }
+    }
+
+    // 동적 카메라: 합·크리티컬·필살기·인장 때 살짝 줌인했다가 0.25초 만에 원복 (x3에선 절반)
+    const cam = { x: 480, y: 270, z: 1, tx: 480, ty: 270, tz: 1, hold: 0 };
+    function camPunch(x, y, z, hold = 0.1) {
+      const s = speed === 3 ? 0.5 : 1, zz = 1 + (z - 1) * s;
+      if (cam.hold > 0 && zz < cam.tz) return;
+      cam.tx = 480 + (x - 480) * 0.35 * s; cam.ty = 270 + (y - 270) * 0.35 * s; cam.tz = zz; cam.hold = hold;
+    }
+    function updateCam(rawDt) {
+      let k;
+      if (cam.hold > 0) { cam.hold -= rawDt; k = 1 - Math.exp(-rawDt * 40); }
+      else { cam.tx = 480; cam.ty = 270; cam.tz = 1; k = 1 - Math.exp(-rawDt * 14); }
+      cam.x += (cam.tx - cam.x) * k; cam.y += (cam.ty - cam.y) * k; cam.z += (cam.tz - cam.z) * k;
     }
 
     // ---- 메인 60fps 루프 ----
@@ -607,7 +702,8 @@ export function runBattle(opt) {
       if (over) return;
       const rawDt = Math.min(0.05, (now - lastTs) / 1000);
       lastTs = now;
-      const dt = cutinBusy ? 0 : rawDt * SPEED_MULT[speed];
+      let dt = cutinBusy ? 0 : rawDt * SPEED_MULT[speed];
+      if (stopT > 0) { stopT = Math.max(0, stopT - rawDt); dt *= 0.08; }
       elapsed += dt;
 
       // 타이머 업데이트
@@ -629,15 +725,16 @@ export function runBattle(opt) {
         introT = Math.max(0, introT - dt);
         const k = 1 - introT / 0.75;
         const ease = 1 - Math.pow(1 - k, 3);
-        A.forEach(a => { a.x = (-70) + (a.homeX + 70) * ease; a.state = introT > 0.05 ? 'walk' : 'idle'; });
-        E.forEach(e => { e.x = 1040 + (e.homeX - 1040) * ease; e.state = introT > 0.05 ? 'walk' : 'idle'; });
+        A.forEach(a => { a.x = (-70) + (a.homeX + 70) * ease; a.ph = introT > 0.05 ? 'dash' : 'idle'; a.phT = 0.03; a.phD = 0.2; });
+        E.forEach(e => { e.x = 1040 + (e.homeX - 1040) * ease; e.ph = introT > 0.05 ? 'dash' : 'idle'; e.phT = 0.03; e.phD = 0.2; });
       } else if (!cutinBusy) {
         // 전투 시뮬레이션 틱
         stampEn = Math.min(STAMP_MAX, stampEn + dt * 6.5);
         for (const u of [...alive(A), ...alive(E)]) {
           u.hopT += dt;
           if (u.flashT > 0) u.flashT = Math.max(0, u.flashT - dt);
-          if (u.stT > 0) { u.stT = Math.max(0, u.stT - dt); if (u.stT === 0) u.state = 'idle'; }
+          u.animT += dt;
+          if (u.stT > 0) { u.stT = Math.max(0, u.stT - dt); if (u.stT === 0) setState(u, 'idle'); }
           u.kbX *= Math.pow(0.02, dt);
           u.lungeX *= Math.pow(0.008, dt);
           u.lungeY *= Math.pow(0.008, dt);
@@ -656,14 +753,11 @@ export function runBattle(opt) {
               addFloat(u.x, u.y - 72, `-${n0(u.bleed)}`, '#ff5c6c');
             }
           }
-          if (u.broken) continue;
-          u.cd -= dt;
-          if (u.cd <= 0) {
-            const d = u.tgt && u.tgt.hp > 0 ? u.tgt : pickTarget(u);
-            if (d && inReach(u, d)) performAttack(u, d);
-          }
+          if (!u.broken) u.cd -= dt;
+          updatePhase(u, dt);
+          if (!u.broken && u.ph === 'idle' && u.cd <= 0 && u.state !== 'skill' && canEngage(u)) startAction(u);
         }
-        moveUnits(dt);
+        clashCd -= dt;
 
         // 투사체 업데이트
         for (let i = projs.length - 1; i >= 0; i--) {
@@ -692,6 +786,7 @@ export function runBattle(opt) {
 
       // 파티클 & 데미지 숫자 업데이트
       if (shakeT > 0) shakeT = Math.max(0, shakeT - rawDt);
+      updateCam(rawDt);
       if (stampFxT > 0) stampFxT = Math.max(0, stampFxT - rawDt);
       for (let i = particles.length - 1; i >= 0; i--) {
         const pt = particles[i];
@@ -719,9 +814,10 @@ export function runBattle(opt) {
       ctx.clearRect(0, 0, 960, 540);
       ctx.save();
       if (shakeT > 0) {
-        const mag = shakeT * 26;
+        const mag = shakeT * (speed === 3 ? 13 : 26);
         ctx.translate(rand(-mag, mag), rand(-mag, mag));
       }
+      ctx.translate(480, 270); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y);
 
       // 반투명 지면 밴드 (배경 이미지 위에 자연스럽게 녹아듦)
       const grd = ctx.createLinearGradient(0, 275, 0, 445);
@@ -749,29 +845,38 @@ export function runBattle(opt) {
           const im = _spriteImgs.get(u.id);
           const meta = _spriteMeta?.[u.id];
           if (im && meta) {
-            const anim = meta.anims[u.state] || meta.anims.idle;
-            const fi = anim.start + (Math.floor((t * 1000) / anim.ms) % anim.count);
-            // 발바닥 기준 스쿼시&스트레치 + 걷기 호프
-            let sx = 1, sy = 1, hop = 0, rot = 0;
-            if (u.state === 'idle') {
-              const s = Math.sin(t * 4.2 + u.hopT);
-              sx = 1 - 0.025 * s; sy = 1 + 0.03 * s;
-            } else if (u.state === 'walk') {
-              hop = -Math.abs(Math.sin(t * 12 + u.hopT)) * 9;
-              rot = -0.05;
-            } else if (u.state === 'attack') {
-              sx = 1.06; sy = 0.96; rot = -0.07;
-            } else if (u.state === 'hit') {
-              rot = 0.14;
+            // 단계별 자세: 돌진·힘 모으기 = 공격 첫 프레임, 타격·여운 = 공격 둘째 프레임, 백스텝·대기 = 대기
+            const at = meta.anims.attack || meta.anims.idle;
+            let fi;
+            if (u.state === 'skill' || u.state === 'hit') {
+              const anim = meta.anims[u.state] || meta.anims.idle;
+              const st = Math.floor(u.animT * 1000 / anim.ms);
+              fi = anim.start + (anim.loop ? st % anim.count : Math.min(anim.count - 1, st));
+            } else if (u.ph === 'dash' || u.ph === 'windup' || u.ph === 'step') fi = at.start;
+            else if (u.ph === 'strike' || u.ph === 'recover') fi = at.start + Math.min(1, at.count - 1);
+            else { const anim = meta.anims.idle; fi = anim.start + Math.floor(u.animT * 1000 / anim.ms) % anim.count; }
+            const { sx, sy, rot } = pose(u, t);
+            const drawSz = 112, srcX = fi * meta.frameW;
+            const px = Math.round(ux), py = Math.round(uy - jy);
+            // 돌진할 때 반투명 잔상 2개
+            u.trail.unshift({ x: px, y: py, fi: srcX });
+            if (u.trail.length > 6) u.trail.length = 6;
+            if (u.ph === 'dash') {
+              for (const [k, al] of [[2, 0.34], [4, 0.17]]) {
+                const g = u.trail[k]; if (!g) continue;
+                ctx.save(); ctx.globalAlpha = al; ctx.translate(g.x, g.y); ctx.scale(u.face, 1);
+                ctx.filter = 'brightness(1.6)';
+                ctx.drawImage(im, g.fi, 0, meta.frameW, meta.frameH, -drawSz / 2, -drawSz + 6, drawSz, drawSz);
+                ctx.restore();
+              }
             }
-            const drawSz = 112;
             ctx.save();
-            ctx.translate(ux, uy + hop - jy);
-            ctx.scale(u.face || 1, 1);
+            ctx.translate(px, py);
+            ctx.scale(u.face, 1);
             ctx.rotate(rot);
             ctx.scale(sx, sy);
             if (u.flashT > 0) ctx.filter = 'brightness(2.2)';
-            ctx.drawImage(im, fi * meta.frameW, 0, meta.frameW, meta.frameH, -drawSz / 2, -drawSz + 6, drawSz, drawSz);
+            ctx.drawImage(im, srcX, 0, meta.frameW, meta.frameH, -drawSz / 2, -drawSz + 6, drawSz, drawSz);
             ctx.restore();
           } else {
             ctx.fillStyle = ELEM_COL[u.elem] || '#fff';
@@ -788,10 +893,21 @@ export function runBattle(opt) {
         } else {
           if (u.img) {
             const h = u.boss ? 124 : 84, w = h * (u.img.width / u.img.height);
-            const bob = Math.sin(t * 5 + u.hopT) * 3;
+            const bob = u.ph === 'idle' ? Math.sin(t * 5 + u.hopT) * 3 : 0;
+            const { sx, sy, rot } = pose(u, t);
+            u.trail.unshift({ x: ux, y: uy + bob - jy });
+            if (u.trail.length > 6) u.trail.length = 6;
+            if (u.ph === 'dash') {
+              for (const [k, al] of [[2, 0.32], [4, 0.16]]) {
+                const g = u.trail[k]; if (!g) continue;
+                ctx.save(); ctx.globalAlpha = al; ctx.translate(g.x, g.y); ctx.scale(-u.face, 1);
+                ctx.filter = 'brightness(1.6)'; ctx.drawImage(u.img, -w / 2, -h, w, h); ctx.restore();
+              }
+            }
             ctx.save();
             ctx.translate(ux, uy + bob - jy);
-            ctx.scale(-(u.face || -1), 1);
+            ctx.scale(-u.face, 1);
+            ctx.rotate(rot); ctx.scale(sx, sy);
             if (u.flashT > 0) ctx.filter = 'brightness(2.4)';
             ctx.drawImage(u.img, -w / 2, -h, w, h);
             ctx.restore();
