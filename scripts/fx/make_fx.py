@@ -1,4 +1,5 @@
 # 전투 연출용 도트 이펙트 · 상태 아이콘 시트 생성기
+# ※ 지금 게임에 들어간 fx.png는 Aseprite로 다시 그린 art/aseprite/fx.aseprite에서 내보낸 거예요. 이 스크립트를 다시 돌리면 그 작업을 덮어써요.
 # 출력: dist/img/fx/fx.png  (32px 칸 · 이펙트 6줄 × 6프레임, 아이콘 16px 1줄, 「存」 인장 96px)
 # 이펙트 줄(hit/slash/bolt/ring)은 흰색 계열로 그려서 게임에서 속성 색으로 물들여 써요.
 import math, os, random, sys
