@@ -45,6 +45,36 @@ async function loadSprites(charIds) {
   }));
 }
 
+// 도트 연출 시트 (img/fx/fx.png, 만드는 스크립트: scripts/fx/make_fx.py)
+// 32px 칸 이펙트 6줄(타격·베기·회복·보호막·브레이크·투사체/착탄) + 16px 상태 아이콘 1줄 + 96px 「存」 인장
+const FX_ROW = { hit: 0, slash: 1, heal: 2, shield: 3, brk: 4, bolt: 5, ring: 5 };
+const FX_ICON = { shield: 0, atk: 1, heal: 2, mark: 3, bleed: 4, curse: 5, charm: 6, taunt: 7, brk: 8, crit: 9 };
+const FX_PLAIN = new Set(['heal', 'brk']); // 원래 색 그대로 쓰는 줄 (나머지는 속성 색으로 물들여요)
+let _fxImg = null;
+const _fxTint = new Map();
+function loadFx() {
+  if (_fxImg) return Promise.resolve();
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => { _fxImg = im; res(); };
+    im.onerror = () => res();
+    im.src = 'img/fx/fx.png';
+  });
+}
+// 흰색으로 그린 이펙트 줄을 색으로 물들인 캔버스 (색마다 한 번만 만들어요)
+function fxRow(row, color) {
+  const key = row + '|' + color;
+  if (_fxTint.has(key)) return _fxTint.get(key);
+  const c = document.createElement('canvas'); c.width = 192; c.height = 32;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(_fxImg, 0, row * 32, 192, 32, 0, 0, 192, 32);
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = color; g.fillRect(0, 0, 192, 32);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(_fxImg, 0, row * 32, 192, 32, 0, 0, 192, 32);
+  _fxTint.set(key, c);
+  return c;
+}
+
 // 컷인 헬퍼 (기존 페르소나식 눈 띠 컷인 유지)
 const CUT0 = { x: .5, y: .28, w: .3, ar: .684 };
 const cutArt = c => upper(c) || standing(c);
@@ -147,7 +177,7 @@ export function runBattle(opt) {
       if (u) { const im = new Image(); im.onload = () => { e.img = im; }; im.src = u; }
     });
 
-    await loadSprites(A.map(a => a.id));
+    await Promise.all([loadSprites(A.map(a => a.id)), loadFx()]);
 
     const ov = $('#ov'); ov.hidden = false;
     // 기본값: 조작 최소화를 위해 auto 기본 ON (유저가 명시적으로 끈 적 없으면 true)
@@ -159,6 +189,7 @@ export function runBattle(opt) {
     const particles = [];
     const projs = [];
     const floats = [];
+    const fxs = [];
 
     bgm(opt.music || (E.some(e => e.boss) ? (G.prog?.scene?.boss || '보스전') : (G.prog?.scene?.battle || '전투')));
 
@@ -198,8 +229,13 @@ export function runBattle(opt) {
     };
     const hideBanner = () => $('#btBanner', ov)?.classList.remove('on');
 
-    function addFloat(x, y, text, color = '#fff', big = false) {
-      floats.push({ x: x + rand(-14, 14), y: y + rand(-8, 6), vy: big ? -52 : -38, text, color, big, life: 0.95, max: 0.95 });
+    function addFloat(x, y, text, color = '#fff', big = false, icon = null) {
+      floats.push({ x: x + rand(-14, 14), y: y + rand(-8, 6), vy: big ? -52 : -38, text, color, big, icon, life: 0.95, max: 0.95 });
+    }
+    // 도트 이펙트 한 번 재생: kind = hit/slash/heal/shield/brk/bolt/ring
+    function addFx(kind, x, y, o = {}) {
+      if (!_fxImg) return;
+      fxs.push({ kind, x, y, t: 0, dur: o.dur || 0.32, start: o.start || 0, frames: o.frames || 6, color: o.color || '#ffffff', scale: o.scale || 2, flip: !!o.flip });
     }
     function addBurst(x, y, color, count = 10) {
       for (let i = 0; i < count; i++) {
@@ -260,20 +296,22 @@ export function runBattle(opt) {
       if (src.side === 'a' && src.pas?.drain && left > 0) {
         const heal = Math.max(1, Math.round(left * src.pas.drain));
         src.hp = Math.min(src.mhp, src.hp + heal);
-        addFloat(src.x, src.y - 86, `+${n0(heal)}`, '#7dffb5');
+        addFloat(src.x, src.y - 86, `+${n0(heal)}`, '#7dffb5', false, 'heal');
       }
       if (dst.side === 'e' && dst.hp > 0 && !dst.broken) {
         const tDrop = (mult >= 1.5 ? 2 : 1) + (dst.markT > 0 ? 1 : 0);
         dst.tough = Math.max(0, dst.tough - tDrop);
         if (dst.tough === 0) {
           dst.broken = true; dst.breakT = 4.5;
-          addFloat(dst.x, dst.y - 108, 'BREAK!', '#ffd166', true);
+          addFloat(dst.x, dst.y - 108, 'BREAK!', '#ffd166', true, 'brk');
+          addFx('brk', dst.x, dst.y - 50, { scale: 3, dur: 0.5 });
           shakeT = 0.18; sfx('break');
         }
       }
       const adv = elemMult(src.elem, dst.elem) > 1;
-      addFloat(dst.x, dst.y - 84, `${n0(d)}${crit ? '!' : ''}`, crit ? '#ffd166' : (adv ? '#7dd3fc' : '#ffffff'), crit);
+      addFloat(dst.x, dst.y - 84, `${n0(d)}${crit ? '!' : ''}`, crit ? '#ffd166' : (adv ? '#7dd3fc' : '#ffffff'), crit, crit ? 'crit' : null);
       addBurst(dst.x, dst.y - 46, ELEM_COL[src.elem] || '#ffffff', crit ? 14 : 7);
+      addFx('hit', dst.x + rand(-8, 8), dst.y - 46 + rand(-10, 6), { color: src.side === 'e' ? '#ff8c66' : (ELEM_COL[src.elem] || '#ffffff'), scale: crit ? 3 : 2, dur: 0.26 });
       if (dst.side === 'a' && !dst.pas) dst.en = Math.min(ULT_MAX, dst.en + 8);
       if (src.side === 'a' && !src.pas) src.en = Math.min(ULT_MAX, src.en + (dst.hp <= 0 ? 18 : 14));
       stampEn = Math.min(STAMP_MAX, stampEn + (src.side === 'a' ? 5 : 2));
@@ -330,41 +368,46 @@ export function runBattle(opt) {
           foes.forEach(f => {
             calcDmg(a, f, p * 0.8);
             f.bleed = Math.round(a.atk * (sk.bleed || 0.45)); f.bleedT = 6; f.bleedTick = 1.5;
+            addFx('slash', f.x, f.y - 50, { color: '#ff5c6c', scale: 3, flip: true });
           });
           break;
         case 'curse':
           foes.forEach(f => {
             calcDmg(a, f, p * 0.85);
-            f.buf = -0.25; f.bufT = 5.5;
+            f.buf = -0.25; f.bufT = 5.5; f.debuff = 'curse';
+            addFloat(f.x, f.y - 102, '공포', '#c496ff', false, 'curse');
           });
           break;
         case 'debuff':
           foes.forEach(f => {
             calcDmg(a, f, p * 0.65);
-            f.buf = -0.3; f.bufT = 6.0;
-            addFloat(f.x, f.y - 102, '매료!', '#ff88c2');
+            f.buf = -0.3; f.bufT = 6.0; f.debuff = 'charm';
+            addFloat(f.x, f.y - 102, '매료!', '#ff88c2', false, 'charm');
           });
           break;
         case 'mark':
           calcDmg(a, primary, p * 0.75);
           primary.mark = 0.35; primary.markT = 6.5;
-          addFloat(primary.x, primary.y - 104, sk.markLabel || '조준!', '#60e6ff');
+          addFloat(primary.x, primary.y - 104, sk.markLabel || '조준!', '#60e6ff', false, 'mark');
+          addFx('ring', primary.x, primary.y - 50, { color: '#60e6ff', start: 2, frames: 4, scale: 3, dur: 0.4 });
           break;
         case 'heal':
         case 'mend':
           allies.forEach(al => {
             const h = Math.round(a.atk * p * 1.15);
             al.hp = Math.min(al.mhp, al.hp + h);
-            addFloat(al.x, al.y - 90, `+${n0(h)}`, '#7dffb5', true);
+            addFloat(al.x, al.y - 90, `+${n0(h)}`, '#7dffb5', true, 'heal');
             addBurst(al.x, al.y - 45, '#7dffb5', 8);
+            addFx('heal', al.x, al.y - 50, { scale: 2, dur: 0.6 });
           });
           break;
         case 'shield':
           allies.forEach(al => {
             const sh = Math.round(a.mhp * 0.28 + a.atk * p * 0.6);
             al.shield = Math.max(al.shield, sh);
-            addFloat(al.x, al.y - 90, `🛡${n0(sh)}`, '#7dd3fc');
+            addFloat(al.x, al.y - 90, n0(sh), '#7dd3fc', false, 'shield');
             addBurst(al.x, al.y - 45, '#7dd3fc', 8);
+            addFx('shield', al.x, al.y - 46, { color: '#7dd3fc', scale: 3, dur: 0.45 });
           });
           if (a.role === 'def') a.tauntT = 5.0;
           break;
@@ -373,7 +416,8 @@ export function runBattle(opt) {
             const sh = Math.round(a.atk * p * 0.85);
             al.shield = Math.max(al.shield, sh);
             al.buf = Math.max(al.buf, 0.28); al.bufT = 6.0;
-            addFloat(al.x, al.y - 92, '홍린↑', '#ff8870');
+            addFloat(al.x, al.y - 92, '홍린↑', '#ff8870', false, 'atk');
+            addFx('shield', al.x, al.y - 46, { color: '#ff8870', scale: 3, dur: 0.45 });
           });
           break;
         case 'buff':
@@ -381,7 +425,8 @@ export function runBattle(opt) {
           allies.forEach(al => {
             al.buf = Math.max(al.buf, 0.32); al.bufT = 6.0;
             al.cd = Math.max(0.05, al.cd - 0.55);
-            addFloat(al.x, al.y - 92, '공격↑ 가속!', '#ffd166');
+            addFloat(al.x, al.y - 92, '공격↑ 가속!', '#ffd166', false, 'atk');
+            addFx('ring', al.x, al.y - 46, { color: '#ffd166', start: 2, frames: 4, scale: 3, dur: 0.4 });
             addBurst(al.x, al.y - 45, '#ffd166', 6);
           });
           break;
@@ -400,12 +445,14 @@ export function runBattle(opt) {
         const sh = Math.round(al.mhp * 0.18);
         al.shield = Math.max(al.shield, sh);
         al.buf = Math.max(al.buf, 0.35); al.bufT = 6.0;
-        addFloat(al.x, al.y - 96, '「存」 확인!', '#ff6b6b', true);
+        addFloat(al.x, al.y - 96, '「存」 확인!', '#ff6b6b', true, 'shield');
+        addFx('shield', al.x, al.y - 46, { color: '#ff6b6b', scale: 3, dur: 0.5 });
       });
       alive(E).forEach(f => {
         f.tough = 0; f.broken = true; f.breakT = 5.0;
         f.flashT = 0.22; f.kbX = 20;
-        addFloat(f.x, f.y - 108, '빈자리 노출!', '#ffd166', true);
+        addFloat(f.x, f.y - 108, '빈자리 노출!', '#ffd166', true, 'brk');
+        addFx('brk', f.x, f.y - 50, { scale: 3, dur: 0.55 });
         addBurst(f.x, f.y - 45, '#e63946', 14);
       });
       renderDock();
@@ -432,6 +479,7 @@ export function runBattle(opt) {
         // 근접 돌진 타격
         u.lungeX = (dst.x - u.x) * 0.45;
         u.lungeY = (dst.y - u.y) * 0.45;
+        addFx('slash', dst.x + (u.side === 'a' ? -10 : 10), dst.y - 52, { color: u.side === 'a' ? (ELEM_COL[u.elem] || '#ffffff') : '#ff8c66', scale: u.boss ? 3 : 2, flip: u.side === 'e', dur: 0.24 });
         calcDmg(u, dst, u.boss ? 1.15 : 1.0, u.ai === 'swarm');
       }
       u.cd = Math.max(0.55, 1.35 * (100 / Math.max(60, u.spd))) * rand(0.92, 1.08);
@@ -510,7 +558,7 @@ export function runBattle(opt) {
           const tx = p.dst.x, ty = p.dst.y - 46;
           const dx = tx - p.x, dy = ty - p.y, dist = Math.hypot(dx, dy);
           if (dist < p.spd * dt + 18 || p.dst.hp <= 0) {
-            if (p.dst.hp > 0) calcDmg(p.src, p.dst, p.mult);
+            if (p.dst.hp > 0) { calcDmg(p.src, p.dst, p.mult); addFx('ring', p.x, p.y, { color: p.c1, start: 2, frames: 4, scale: 2, dur: 0.22 }); }
             projs.splice(i, 1);
           } else {
             p.x += (dx / dist) * p.spd * dt;
@@ -536,6 +584,10 @@ export function runBattle(opt) {
         const pt = particles[i];
         pt.x += pt.vx * rawDt; pt.y += pt.vy * rawDt; pt.vy += 260 * rawDt; pt.life -= rawDt;
         if (pt.life <= 0) particles.splice(i, 1);
+      }
+      for (let i = fxs.length - 1; i >= 0; i--) {
+        fxs[i].t += rawDt * (speed === 3 ? 1.5 : 1);
+        if (fxs[i].t >= fxs[i].dur) fxs.splice(i, 1);
       }
       for (let i = floats.length - 1; i >= 0; i--) {
         const fl = floats[i];
@@ -638,6 +690,24 @@ export function runBattle(opt) {
         ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
         ctx.fillStyle = u.side === 'a' ? '#58e396' : (u.boss ? '#ff5c6c' : '#ff8c66');
         ctx.fillRect(bx, by, bw * Math.max(0, u.hp / u.mhp), 5);
+        // 머리 위 상태 아이콘 (16px 도트)
+        if (_fxImg) {
+          const ic = [];
+          if (u.side === 'a') {
+            if (u.shield > 0) ic.push('shield');
+            if (u.buf > 0) ic.push('atk');
+            if (u.tauntT > 0) ic.push('taunt');
+          } else {
+            if (u.broken) ic.push('brk');
+            if (u.markT > 0) ic.push('mark');
+            if (u.bleedT > 0) ic.push('bleed');
+            if (u.buf < 0) ic.push(u.debuff || 'curse');
+          }
+          ic.forEach((k, i) => {
+            const ix = Math.round(ux - ic.length * 8 + i * 16), iy = Math.round(by - 19 + (u.side === 'e' && u.broken && k === 'brk' ? Math.sin(t * 14) * 1.5 : 0));
+            ctx.drawImage(_fxImg, FX_ICON[k] * 16, 192, 16, 16, ix, iy, 16, 16);
+          });
+        }
         if (u.side === 'e') {
           const pw = bw / u.mtough;
           for (let k = 0; k < u.mtough; k++) {
@@ -649,10 +719,38 @@ export function runBattle(opt) {
 
       // 투사체 렌더
       for (const p of projs) {
-        ctx.fillStyle = p.c1;
-        ctx.fillRect(p.x - 10, p.y - 4, 20, 8);
-        ctx.fillStyle = p.c2;
-        ctx.fillRect(p.x - 6, p.y - 2, 14, 4);
+        if (_fxImg) {
+          const fr = Math.floor(t * 14) % 2;
+          ctx.save();
+          ctx.translate(Math.round(p.x), Math.round(p.y));
+          ctx.rotate(Math.atan2(p.dst.y - 46 - p.y, p.dst.x - p.x));
+          ctx.drawImage(fxRow(FX_ROW.bolt, p.c1), fr * 32, 0, 32, 32, -48, -32, 64, 64);
+          ctx.globalAlpha = 0.55;
+          ctx.drawImage(_fxImg, fr * 32, FX_ROW.bolt * 32, 32, 32, -48, -32, 64, 64);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = p.c1;
+          ctx.fillRect(p.x - 10, p.y - 4, 20, 8);
+          ctx.fillStyle = p.c2;
+          ctx.fillRect(p.x - 6, p.y - 2, 14, 4);
+        }
+      }
+
+      // 도트 이펙트 (타격·베기·회복·보호막·브레이크·착탄)
+      for (const fx of fxs) {
+        const fr = fx.start + Math.min(fx.frames - 1, Math.floor(fx.t / fx.dur * fx.frames));
+        const row = FX_ROW[fx.kind], sz = 32 * fx.scale;
+        ctx.save();
+        ctx.translate(Math.round(fx.x), Math.round(fx.y));
+        if (fx.flip) ctx.scale(-1, 1);
+        if (FX_PLAIN.has(fx.kind)) {
+          ctx.drawImage(_fxImg, fr * 32, row * 32, 32, 32, -sz / 2, -sz / 2, sz, sz);
+        } else {
+          ctx.drawImage(fxRow(row, fx.color), fr * 32, 0, 32, 32, -sz / 2, -sz / 2, sz, sz);
+          ctx.globalAlpha = 0.45; // 가운데 흰 심지를 살려요
+          ctx.drawImage(_fxImg, fr * 32, row * 32, 32, 32, -sz / 2, -sz / 2, sz, sz);
+        }
+        ctx.restore();
       }
 
       // 파티클 렌더
@@ -672,15 +770,22 @@ export function runBattle(opt) {
         ctx.translate(480, 265);
         ctx.scale(sc, sc);
         ctx.globalAlpha = Math.max(0, alpha);
-        ctx.strokeStyle = '#d9383a';
-        ctx.lineWidth = 8;
-        ctx.beginPath(); ctx.arc(0, 0, 74, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = 'rgba(217,56,58,0.18)';
-        ctx.fill();
-        ctx.fillStyle = '#e63946';
-        ctx.font = '900 84px "MaruBuri", serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('存', 0, 4);
+        if (_fxImg) {
+          ctx.fillStyle = 'rgba(217,56,58,0.16)';
+          ctx.beginPath(); ctx.arc(0, 0, 84, 0, Math.PI * 2); ctx.fill();
+          ctx.rotate(-0.12);
+          ctx.drawImage(_fxImg, 0, 208, 96, 96, -96, -96, 192, 192);
+        } else {
+          ctx.strokeStyle = '#d9383a';
+          ctx.lineWidth = 8;
+          ctx.beginPath(); ctx.arc(0, 0, 74, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(217,56,58,0.18)';
+          ctx.fill();
+          ctx.fillStyle = '#e63946';
+          ctx.font = '900 84px "MaruBuri", serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('存', 0, 4);
+        }
         ctx.restore();
       }
 
@@ -694,6 +799,10 @@ export function runBattle(opt) {
         ctx.strokeText(fl.text, fl.x, fl.y);
         ctx.fillStyle = fl.color;
         ctx.fillText(fl.text, fl.x, fl.y);
+        if (fl.icon && _fxImg) {
+          const tw = ctx.measureText(fl.text).width;
+          ctx.drawImage(_fxImg, FX_ICON[fl.icon] * 16, 192, 16, 16, Math.round(fl.x - tw / 2 - 19), Math.round(fl.y - (fl.big ? 18 : 14)), 16, 16);
+        }
         ctx.restore();
       }
 
