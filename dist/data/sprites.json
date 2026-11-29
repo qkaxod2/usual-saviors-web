@@ -1,0 +1,819 @@
+{
+  "5zvh4iqz": {
+    "name": "clay",
+    "sheet": "img/sprites/5zvh4iqz.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "wapg2t2s": {
+    "name": "liber",
+    "sheet": "img/sprites/wapg2t2s.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "hk7c2a9t": {
+    "name": "hecate",
+    "sheet": "img/sprites/hk7c2a9t.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "vfxeutvu": {
+    "name": "gabriel",
+    "sheet": "img/sprites/vfxeutvu.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "kz9n4h2a": {
+    "name": "kuzunoha",
+    "sheet": "img/sprites/kz9n4h2a.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "al8c3e5x": {
+    "name": "alice",
+    "sheet": "img/sprites/al8c3e5x.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "er4l7a1z": {
+    "name": "ariel",
+    "sheet": "img/sprites/er4l7a1z.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "zm5e1l4r": {
+    "name": "zamiel",
+    "sheet": "img/sprites/zm5e1l4r.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "hz3x8m2q": {
+    "name": "haze",
+    "sheet": "img/sprites/hz3x8m2q.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "am2t6k8s": {
+    "name": "amatsuki",
+    "sheet": "img/sprites/am2t6k8s.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "hadi261011": {
+    "name": "hadi",
+    "sheet": "img/sprites/hadi261011.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "bart261011": {
+    "name": "bartes",
+    "sheet": "img/sprites/bart261011.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "makina261011": {
+    "name": "makina",
+    "sheet": "img/sprites/makina261011.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "xiao261011": {
+    "name": "xiao",
+    "sheet": "img/sprites/xiao261011.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "cululu261012": {
+    "name": "cululu",
+    "sheet": "img/sprites/cululu261012.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "mirkalla261013": {
+    "name": "mirkalla",
+    "sheet": "img/sprites/mirkalla261013.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "garm261014": {
+    "name": "garm",
+    "sheet": "img/sprites/garm261014.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "shun261016": {
+    "name": "shun",
+    "sheet": "img/sprites/shun261016.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  },
+  "otina261016": {
+    "name": "otina",
+    "sheet": "img/sprites/otina261016.png",
+    "frameW": 128,
+    "frameH": 128,
+    "anchor": [
+      64,
+      124
+    ],
+    "total": 8,
+    "anims": {
+      "idle": {
+        "start": 0,
+        "count": 2,
+        "ms": 340,
+        "loop": true
+      },
+      "walk": {
+        "start": 2,
+        "count": 2,
+        "ms": 170,
+        "loop": true
+      },
+      "attack": {
+        "start": 4,
+        "count": 2,
+        "ms": 140,
+        "loop": false
+      },
+      "skill": {
+        "start": 6,
+        "count": 1,
+        "ms": 420,
+        "loop": false
+      },
+      "hit": {
+        "start": 7,
+        "count": 1,
+        "ms": 240,
+        "loop": false
+      }
+    }
+  }
+}
