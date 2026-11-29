@@ -24,7 +24,7 @@ const ELEM_COL = { '신앙': '#f2c14e', '망각': '#a27cff', '해석': '#4fc3ff'
 
 // 전장 이동: 사원·적이 실제로 달려들고, 거리를 재고, 서로 밀어내며 싸워요
 const FIELD = { x0: 34, x1: 926, y0: 298, y1: 408 }; // 발이 설 수 있는 범위
-const RUN_SPD = 330;     // 속도 100 기준 초당 최고 달리기 px
+const RUN_SPD = 330; const DASH_K = 7.5;     // 속도 100 기준 초당 최고 달리기 px
 const ACCEL = 2200;      // 초당 속도 변화 한도 (클수록 날렵)
 const ARRIVE = 70;       // 이 거리 안에서 감속
 const SEP_FORCE = 1000;  // 겹칠 때 벌어지는 속도
@@ -531,7 +531,6 @@ export function runBattle(opt) {
         if (u.jumpT > 0) u.jumpT = Math.max(0, u.jumpT - dt);
         if (u.backT > 0) u.backT = Math.max(0, u.backT - dt);
         const locked = u.broken || u.state === 'skill' || u.state === 'hit' || u.state === 'attack';
-        let dvx = 0, dvy = 0;
         if (!locked) {
           u.retT -= dt;
           if (!u.tgt || u.tgt.hp <= 0 || u.retT <= 0) {
@@ -563,31 +562,38 @@ export function runBattle(opt) {
               if (Math.sign(u.x - d.x) !== side && Math.abs(u.x - d.x) < gap + 20) ty = d.y + (u.y <= d.y ? -50 : 50);
             }
             const dx = tx - u.x, dy = ty - u.y, dist = Math.hypot(dx, dy);
-            const maxS = RUN_SPD * (u.boss ? 0.55 : 1) * Math.min(1.3, Math.max(0.8, (u.spd || 100) / 100));
-            if (dist > 3) {
-              const sp = dist > ARRIVE ? maxS : maxS * dist / ARRIVE; // 도착할 때 부드럽게 감속
-              dvx = dx / dist * sp; dvy = dy / dist * sp * 0.75;
+            // 걷지 않아요. 자세를 잡은 채 순간 돌진 → 미끄러지며 멈춤 → 잠깐 숨 고르기를 반복해요
+            u.dashCd = (u.dashCd || 0) - dt;
+            if (dist > (ranged(u) ? 44 : 26) && u.dashCd <= 0 && Math.hypot(u.vx, u.vy) < 110) {
+              const go = Math.min(dist, u.boss ? 150 : 280);
+              const v0 = go * DASH_K * (u.boss ? 0.8 : 1);
+              u.vx = dx / dist * v0; u.vy = dy / dist * v0 * 0.85;
+              u.dashing = true;
+              u.dashCd = rand(0.16, 0.34) * Math.min(1.4, Math.max(0.7, 100 / (u.spd || 100))) + (u.boss ? 0.35 : 0);
+              setState(u, 'dash');
+              addBurst(u.x - Math.sign(dx || u.face) * 16, u.y - 3, '#c8c8d2', 4);   // 박차고 나가는 먼지
             }
-            // 달리는 방향이 아니라 노리는 대상을 바라봐요 (치고 빠질 때도 상대를 보고 뒷걸음)
+            // 달리는 방향이 아니라 노리는 대상을 바라봐요 (뒤로 빠질 때도 상대를 보고 미끄러져요)
             if (Math.abs(d.x - u.x) > 6) u.face = Math.sign(d.x - u.x);
           }
         }
-        dvx += u.sepX; dvy += u.sepY;
-        // 가속도 제한으로 속도를 부드럽게 바꿔요
-        const ax = dvx - u.vx, ay = dvy - u.vy, am = Math.hypot(ax, ay), lim = ACCEL * dt;
-        if (am > lim) { u.vx += ax / am * lim; u.vy += ay / am * lim; } else { u.vx = dvx; u.vy = dvy; }
+        // 돌진 속도는 지수 감속 → 처음엔 휙, 끝은 쓱 미끄러지며 멈춰요
+        const fr = Math.exp(-DASH_K * dt);
+        u.vx *= fr; u.vy *= fr;
+        if (u.dashing && Math.hypot(u.vx, u.vy) < 70) {
+          u.dashing = false; u.vx = 0; u.vy = 0;
+          addBurst(u.x + u.face * 10, u.y - 2, '#a8a8b6', 3);   // 멈출 때 발밑 마찰 먼지
+          if (u.state === 'dash') setState(u, 'skid', 0.16);
+        }
         // 돌진 · 넉백은 따로 빠르게 줄어드는 속도
         u.dashV *= Math.pow(0.0006, dt); if (Math.abs(u.dashV) < 10) u.dashV = 0;
         u.kbV *= Math.pow(0.002, dt); if (Math.abs(u.kbV) < 10) u.kbV = 0;
-        u.x += (u.vx + u.dashV + u.kbV) * dt;
-        u.y += u.vy * dt;
+        // 겹침 밀어내기는 발을 떼지 않고 스르륵 밀리는 느낌으로
+        u.x += (u.vx + u.dashV + u.kbV + u.sepX * 0.35) * dt;
+        u.y += (u.vy + u.sepY * 0.35) * dt;
         u.x = Math.max(FIELD.x0, Math.min(FIELD.x1, u.x));
         u.y = Math.max(FIELD.y0, Math.min(FIELD.y1, u.y));
-        // 걷기/서기 전환은 문턱을 둘로 나눠 깜빡이지 않게 해요
-        if (!locked) {
-          const spd = Math.hypot(u.vx, u.vy);
-          if (u.state === 'walk' ? spd < 22 : spd > 55) setState(u, spd > 55 ? 'walk' : 'idle');
-        }
+        if (!locked && u.state === 'walk') setState(u, 'idle');
         u.spdNow = Math.hypot(u.vx + u.dashV + u.kbV, u.vy);
       }
     }
@@ -655,8 +661,8 @@ export function runBattle(opt) {
         introT = Math.max(0, introT - dt);
         const k = 1 - introT / 0.75;
         const ease = 1 - Math.pow(1 - k, 3);
-        A.forEach(a => { a.x = (-70) + (a.homeX + 70) * ease; a.state = introT > 0.05 ? 'walk' : 'idle'; });
-        E.forEach(e => { e.x = 1040 + (e.homeX - 1040) * ease; e.state = introT > 0.05 ? 'walk' : 'idle'; });
+        A.forEach(a => { a.x = (-70) + (a.homeX + 70) * ease; a.state = introT > 0.05 ? 'dash' : 'idle'; a.spdNow = introT > 0.05 ? 900 : 0; });
+        E.forEach(e => { e.x = 1040 + (e.homeX - 1040) * ease; e.state = introT > 0.05 ? 'dash' : 'idle'; e.spdNow = introT > 0.05 ? 900 : 0; });
       } else if (!cutinBusy) {
         // 전투 시뮬레이션 틱
         stampEn = Math.min(STAMP_MAX, stampEn + dt * 6.5);
@@ -776,7 +782,9 @@ export function runBattle(opt) {
           const im = _spriteImgs.get(u.id);
           const meta = _spriteMeta?.[u.id];
           if (im && meta) {
-            const anim = meta.anims[u.state] || meta.anims.idle;
+            // 돌진·미끄러짐 중엔 공격 준비 자세(공격 첫 프레임)를 그대로 유지해요
+            const posed = u.state === 'dash' || u.state === 'skid';
+            const anim = posed ? { start: meta.anims.attack.start, count: 1, ms: 1000, loop: false } : (meta.anims[u.state] || meta.anims.idle);
             const run = Math.min(1, (u.spdNow || 0) / RUN_SPD);
             // 유닛마다 애니메이션 시계를 따로 돌려요. 달릴수록 걷기 프레임이 빨라지고, 한 번만 도는 동작은 마지막 프레임에서 멈춰요
             const rate = u.state === 'walk' ? 1 + run * 1.4 : 1;
@@ -792,6 +800,16 @@ export function runBattle(opt) {
               hop = -Math.abs(Math.sin(ph)) * (5 + run * 7);
               rot = -0.04 - run * 0.12;
               sy = 1 + Math.abs(Math.cos(ph)) * 0.04; sx = 2 - sy;
+            } else if (u.state === 'dash') {
+              // 몸을 낮추고 진행 방향으로 쭉 늘어나요. 뒤로 빠질 땐 뒤로 젖혀요
+              const fwd = Math.sign(u.vx || 1) === (u.face || 1) ? 1 : -1;
+              const r = Math.min(1, (u.spdNow || 0) / 900);
+              rot = fwd > 0 ? -0.08 - r * 0.16 : 0.06 + r * 0.1;
+              sx = 1 + r * 0.1; sy = 1 - r * 0.08;
+            } else if (u.state === 'skid') {
+              // 멈출 때 반대로 살짝 젖혔다가 돌아와요
+              const k = Math.min(1, u.animT / 0.16);
+              rot = 0.07 * (1 - k); sx = 1 - 0.05 * (1 - k); sy = 1 + 0.05 * (1 - k);
             } else if (u.state === 'attack') {
               const k = Math.min(1, u.animT / 0.08);
               sx = 1 + 0.12 * (1 - k); sy = 1 - 0.08 * (1 - k); rot = -0.12 * (1 - k * 0.5);
@@ -805,8 +823,8 @@ export function runBattle(opt) {
             // 빠르게 파고들 때 잔상
             u.trail.unshift({ x: px, y: py, fi: srcX, f: u.face || 1 });
             if (u.trail.length > 6) u.trail.length = 6;
-            if ((u.spdNow || 0) > 420) {
-              for (const [k, al] of [[2, 0.32], [4, 0.16]]) {
+            if ((u.spdNow || 0) > 380) {
+              for (const [k, al] of [[1, 0.4], [2, 0.28], [3, 0.18], [5, 0.1]]) {
                 const g = u.trail[k]; if (!g) continue;
                 ctx.save(); ctx.globalAlpha = al; ctx.translate(g.x, g.y); ctx.scale(g.f, 1);
                 ctx.filter = 'brightness(1.6)';
