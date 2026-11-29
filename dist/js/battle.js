@@ -22,6 +22,10 @@ const PROJ_COLOR = {
 };
 const ELEM_COL = { '신앙': '#f2c14e', '망각': '#a27cff', '해석': '#4fc3ff' };
 
+// 전장 이동: 사원·적이 실제로 달려들고, 거리를 재고, 서로 밀어내며 싸워요
+const FIELD = { x0: 34, x1: 926, y0: 298, y1: 408 }; // 발이 설 수 있는 범위
+const MOVE_SPD = 150;                                 // 속도 100 기준 초당 이동 px
+
 // 스프라이트 시트 매니페스트 & 이미지 캐시 (최초 1회 로드)
 let _spriteMeta = null;
 const _spriteImgs = new Map();
@@ -99,6 +103,8 @@ function makeAlly(c, idx, total) {
     x: -70 - idx * 45, y: laneY, homeX: roleX - idx * 14, homeY: laneY,
     state: 'walk', stT: 0, cd: rand(0.25, 0.7), flashT: 0, kbX: 0, hopT: idx * 0.4,
     lungeX: 0, lungeY: 0,
+    range: melee ? rand(84, 96) : (c.role === 'def' ? rand(150, 190) : c.role === 'sup' ? rand(300, 350) : rand(230, 280)),
+    face: 1, laneY: laneY, wob: rand(0, 6.28), tgt: null, retT: 0, dashV: 0, kbV: 0, jumpT: 0, jumpD: 0.3, jumpH: 0,
   };
 }
 
@@ -119,16 +125,20 @@ function makeFoe(e, idx, total, scale) {
     x: 1030 + idx * 55, y: laneY, homeX, homeY: laneY,
     state: 'walk', stT: 0, cd: rand(0.9, 1.5), flashT: 0, kbX: 0, hopT: idx * 0.6,
     lungeX: 0, lungeY: 0, img: null,
+    range: e.boss ? 112 : rand(80, 90), face: -1, laneY: laneY, wob: rand(0, 6.28), tgt: null, retT: 0, dashV: 0, kbV: 0, jumpT: 0, jumpD: 0.3, jumpH: 0,
   };
 }
+
+// 점프 높이 (스킬 도약 · 돌진 깡충)
+const jumpY = u => (u.jumpT > 0 ? Math.sin(Math.PI * (1 - u.jumpT / u.jumpD)) * u.jumpH : 0);
 
 // 픽셀 적(청소부 / 청소부 킹 / 일반 이형) 프로시저럴 도트 렌더러 (이미지가 없을 때 사용)
 function drawPixelFoe(ctx, u, t) {
   const s = u.boss ? 2.4 : 1.55;
   ctx.save();
-  ctx.translate(u.x + u.kbX + u.lungeX, u.y + u.lungeY);
+  ctx.translate(u.x + u.kbX + u.lungeX, u.y + u.lungeY - jumpY(u));
   const bob = Math.sin(t * 7 + u.hopT) * 2.5;
-  ctx.scale(s, s);
+  ctx.scale(s * -(u.face || -1), s);
   const flash = u.flashT > 0;
   const bodyCol = flash ? '#ffffff' : (u.ai === 'king' ? '#6c7282' : (u.ai === 'swarm' ? '#7e8494' : '#6c5a8a'));
   const darkCol = flash ? '#ffe0e0' : '#262230';
@@ -346,6 +356,7 @@ export function runBattle(opt) {
     async function castUlt(a) {
       if (over || a.hp <= 0 || a.pas || a.en < ULT_MAX || cutinBusy) return;
       a.en = 0; a.state = 'skill'; a.stT = 0.55;
+      a.jumpT = a.jumpD = 0.55; a.jumpH = 46;
       await showCutin(a);
       if (over) return;
       const foes = alive(E), allies = alive(A);
@@ -458,27 +469,125 @@ export function runBattle(opt) {
       renderDock();
     }
 
-    function performAttack(u) {
+    // 노릴 대상: 근접은 가까운 적, 원거리는 맨 앞 적, 적은 도발·약한 아군·가까운 아군 순
+    function pickTarget(u) {
       const targets = u.side === 'a' ? alive(E) : alive(A);
-      if (!targets.length) return;
-      let dst;
+      if (!targets.length) return null;
+      const dist = x => Math.hypot(x.x - u.x, (x.y - u.y) * 1.6);
       if (u.side === 'a') {
-        dst = targets.sort((x, y) => x.x - y.x)[0];
-      } else {
-        const tt = targets.find(x => x.tauntT > 0);
-        dst = (u.ai === 'swarm') ? targets.sort((x, y) => x.hp / x.mhp - y.hp / y.mhp)[0] : (tt || pick(targets));
+        if (!u.melee) return targets.sort((x, y) => x.x - y.x)[0];
+        // 근접끼리 한 적에 몰리지 않게, 덜 붙은 적을 먼저 노려요
+        const crowd = x => alive(A).filter(a => a !== u && a.melee && a.tgt === x).length;
+        return targets.sort((x, y) => (crowd(x) - crowd(y)) * 140 + dist(x) - dist(y))[0];
       }
+      const tt = targets.find(x => x.tauntT > 0);
+      if (tt) return tt;
+      if (u.ai === 'swarm') return targets.sort((x, y) => x.hp / x.mhp - y.hp / y.mhp)[0];
+      return Math.random() < 0.75 ? targets.sort((x, y) => dist(x) - dist(y))[0] : pick(targets);
+    }
+    const ranged = u => u.side === 'a' && !u.melee;
+    function inReach(u, d) {
+      if (ranged(u)) return Math.abs(d.x - u.x) < u.range + 90;
+      return Math.abs(d.x - u.x) < u.range + (d.boss ? 34 : 10) && Math.abs(d.y - u.y) < 36;
+    }
+
+    // 이동: 목표 지점으로 걷고, 돌진·넉백을 물리로 처리하고, 서로 겹치지 않게 밀어내요
+    function moveUnits(dt) {
+      const L = [...alive(A), ...alive(E)];
+      for (const u of L) {
+        if (u.jumpT > 0) u.jumpT = Math.max(0, u.jumpT - dt);
+        // 돌진 · 넉백 속도
+        if (u.dashV) { u.x += u.dashV * dt; u.dashV *= Math.pow(0.002, dt); if (Math.abs(u.dashV) < 8) u.dashV = 0; }
+        if (u.kbV) { u.x += u.kbV * dt; u.kbV *= Math.pow(0.004, dt); if (Math.abs(u.kbV) < 8) u.kbV = 0; }
+        if (u.broken || u.state === 'skill' || u.state === 'hit' || u.state === 'attack') continue;
+        u.retT -= dt;
+        if (!u.tgt || u.tgt.hp <= 0 || u.retT <= 0) {
+          u.tgt = pickTarget(u); u.retT = rand(1.4, 2.6);
+          // 근접은 대상의 앞·뒤 중 비어 있는 쪽으로 돌아 들어가요 (협공)
+          if (u.tgt && !ranged(u)) {
+            const mates = (u.side === 'a' ? alive(A) : alive(E)).filter(m => m !== u && m.tgt === u.tgt && !ranged(m));
+            const near = Math.sign(u.x - u.tgt.x) || (u.side === 'a' ? -1 : 1);
+            const used = mates.filter(m => m.flank === near).length;
+            const room = near === 1 ? u.tgt.x < FIELD.x1 - 90 : u.tgt.x > FIELD.x0 + 90;
+            u.flank = used >= 1 && mates.filter(m => m.flank === -near).length < used && room ? -near : near;
+          }
+        }
+        const d = u.tgt;
+        if (!d) continue;
+        const dir = Math.sign(d.x - u.x) || u.face;
+        u.face = dir;
+        let tx, ty;
+        if (ranged(u)) {
+          // 원거리: 사거리를 유지하며 위아래로 자리를 옮기고, 적이 붙으면 뒤로 빠져요
+          tx = d.x - dir * u.range;
+          ty = u.laneY + Math.sin(elapsed * 0.8 + u.wob) * 26;
+          const close = alive(E).some(f => Math.abs(f.x - u.x) < 120 && Math.abs(f.y - u.y) < 50);
+          if (close) tx = u.x - dir * 90;
+        } else {
+          // 근접: 대상 옆으로 파고들어 각도를 바꿔 가며 붙어요
+          const gap = u.side === 'a' && u.role === 'def' ? u.range * 0.75 : u.range * 0.85;
+          const side = u.flank || -dir;
+          tx = d.x + side * gap;
+          ty = d.y + Math.sin(elapsed * 1.4 + u.wob) * 14;
+          // 돌아 들어갈 때는 대상과 부딪히지 않게 위아래로 비켜 지나가요
+          if (Math.sign(u.x - d.x) !== side && Math.abs(u.x - d.x) < gap + 20) ty = d.y + (u.y <= d.y ? -48 : 48);
+        }
+        const dx = tx - u.x, dy = ty - u.y, dist = Math.hypot(dx, dy);
+        const sp = MOVE_SPD * (u.boss ? 0.55 : 1) * Math.min(1.35, Math.max(0.75, (u.spd || 100) / 100));
+        if (dist > 5) {
+          const k = Math.min(1, sp * dt / dist);
+          u.x += dx * k; u.y += dy * k;
+          u.state = dist > 12 ? 'walk' : 'idle';
+        } else if (u.state === 'walk') u.state = 'idle';
+      }
+      // 밀어내기: 같은 편은 위아래로 흩어지고, 맞붙은 적과는 좌우 간격을 지켜요
+      const push = Math.min(1, dt * 14);
+      for (let i = 0; i < L.length; i++) {
+        for (let j = i + 1; j < L.length; j++) {
+          const a = L[i], b = L[j];
+          const big = a.boss || b.boss;
+          // 스프라이트가 세로로 길어서, 같은 편은 위아래로 꽤 떨어져 있어도 좌우로 벌려요
+          const minX = a.side === b.side ? (big ? 100 : 70) : (big ? 108 : 76);
+          const minY = a.side === b.side ? (big ? 80 : 66) : (big ? 46 : 40);
+          const dx = b.x - a.x, dy = b.y - a.y;
+          if (Math.abs(dx) >= minX || Math.abs(dy) >= minY) continue;
+          const ox = minX - Math.abs(dx), oy = minY - Math.abs(dy);
+          if (a.side === b.side) {
+            const sx = (dx === 0 ? (i % 2 ? 1 : -1) : Math.sign(dx)) * ox * 0.5 * push;
+            const sy = (dy === 0 ? (i % 2 ? 1 : -1) : Math.sign(dy)) * Math.min(oy, 12) * 0.25 * push;
+            const wa = a.boss ? 0.25 : 1, wb = b.boss ? 0.25 : 1;
+            a.x -= sx * wa; b.x += sx * wb; a.y -= sy; b.y += sy;
+          } else {
+            const sx = (dx === 0 ? (a.side === 'a' ? 1 : -1) : Math.sign(dx)) * ox * 0.5 * push;
+            const wa = a.boss ? 0.25 : 1, wb = b.boss ? 0.25 : 1;
+            a.x -= sx * wa; b.x += sx * wb;
+          }
+        }
+      }
+      for (const u of L) {
+        u.x = Math.max(FIELD.x0, Math.min(FIELD.x1, u.x));
+        u.y = Math.max(FIELD.y0, Math.min(FIELD.y1, u.y));
+      }
+    }
+
+    function performAttack(u, dst) {
+      if (!dst) return;
+      u.face = Math.sign(dst.x - u.x) || u.face;
       u.state = 'attack'; u.stT = 0.34;
       sfx('hit');
 
       if (u.side === 'a' && !u.melee) {
         // 원거리 투사체 발사
         const cols = PROJ_COLOR[u.id] || [ELEM_COL[u.elem] || '#ffd166', '#ffffff'];
-        projs.push({ src: u, dst, x: u.x + 28, y: u.y - 46, spd: 680, c1: cols[0], c2: cols[1], mult: 1.0 });
+        projs.push({ src: u, dst, x: u.x + 28 * u.face, y: u.y - 46 - jumpY(u), spd: 680, c1: cols[0], c2: cols[1], mult: 1.0 });
+        u.kbV = -u.face * 70; // 쏘고 살짝 밀려나요
       } else {
         // 근접 돌진 타격
-        u.lungeX = (dst.x - u.x) * 0.45;
-        u.lungeY = (dst.y - u.y) * 0.45;
+        u.lungeX = (dst.x - u.x) * 0.2;
+        u.lungeY = (dst.y - u.y) * 0.3;
+        u.dashV = u.face * (u.boss ? 260 : 420);   // 한 걸음 파고들기
+        u.jumpT = u.jumpD = 0.26; u.jumpH = u.boss ? 6 : 14;
+        dst.kbV = u.face * (u.boss ? 260 : 150) * (dst.boss ? 0.3 : 1);   // 맞은 쪽은 뒤로 밀려나요
         addFx('slash', dst.x + (u.side === 'a' ? -10 : 10), dst.y - 52, { color: u.side === 'a' ? (ELEM_COL[u.elem] || '#ffffff') : '#ff8c66', scale: u.boss ? 3 : 2, flip: u.side === 'e', dur: 0.24 });
         calcDmg(u, dst, u.boss ? 1.15 : 1.0, u.ai === 'swarm');
       }
@@ -549,8 +658,12 @@ export function runBattle(opt) {
           }
           if (u.broken) continue;
           u.cd -= dt;
-          if (u.cd <= 0) performAttack(u);
+          if (u.cd <= 0) {
+            const d = u.tgt && u.tgt.hp > 0 ? u.tgt : pickTarget(u);
+            if (d && inReach(u, d)) performAttack(u, d);
+          }
         }
+        moveUnits(dt);
 
         // 투사체 업데이트
         for (let i = projs.length - 1; i >= 0; i--) {
@@ -624,6 +737,7 @@ export function runBattle(opt) {
         if (u.hp <= 0) continue;
         const ux = u.x + u.kbX + u.lungeX;
         const uy = u.y + u.lungeY;
+        const jy = jumpY(u);
 
         // 바닥 그림자
         ctx.fillStyle = 'rgba(0,0,0,0.42)';
@@ -652,7 +766,8 @@ export function runBattle(opt) {
             }
             const drawSz = 112;
             ctx.save();
-            ctx.translate(ux, uy + hop);
+            ctx.translate(ux, uy + hop - jy);
+            ctx.scale(u.face || 1, 1);
             ctx.rotate(rot);
             ctx.scale(sx, sy);
             if (u.flashT > 0) ctx.filter = 'brightness(2.2)';
@@ -667,7 +782,7 @@ export function runBattle(opt) {
             ctx.strokeStyle = 'rgba(125,211,252,0.75)';
             ctx.lineWidth = 2.5;
             ctx.beginPath();
-            ctx.ellipse(ux, uy - 44, 34, 44, 0, 0, Math.PI * 2);
+            ctx.ellipse(ux, uy - 44 - jy, 34, 44, 0, 0, Math.PI * 2);
             ctx.stroke();
           }
         } else {
@@ -675,7 +790,8 @@ export function runBattle(opt) {
             const h = u.boss ? 124 : 84, w = h * (u.img.width / u.img.height);
             const bob = Math.sin(t * 5 + u.hopT) * 3;
             ctx.save();
-            ctx.translate(ux, uy + bob);
+            ctx.translate(ux, uy + bob - jy);
+            ctx.scale(-(u.face || -1), 1);
             if (u.flashT > 0) ctx.filter = 'brightness(2.4)';
             ctx.drawImage(u.img, -w / 2, -h, w, h);
             ctx.restore();
@@ -685,7 +801,7 @@ export function runBattle(opt) {
         }
 
         // 머리 위 미니 HP바 & 브레이크 게이지
-        const bw = u.boss ? 86 : 54, bx = ux - bw / 2, by = uy - (u.boss ? 128 : 104);
+        const bw = u.boss ? 86 : 54, bx = ux - bw / 2, by = uy - jy - (u.boss ? 128 : 104);
         ctx.fillStyle = 'rgba(10,10,16,0.78)';
         ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
         ctx.fillStyle = u.side === 'a' ? '#58e396' : (u.boss ? '#ff5c6c' : '#ff8c66');
