@@ -203,12 +203,12 @@ export function threadReady(t) {
 }
 export const threadOpen = t => threadReady(t) && !!(S.threads[t.id]?.done || S.inbox?.[t.id]);
 // 승리할 때마다 조건을 채운 메신저를 조금씩 도착시켜요 (한 번에 최대 max개, 한 사람당 1개)
-// 순서: 먼저 열린 조건(스테이지 순) → 편성 중인 사원 → 데이터 순서. 같은 사원의 다음 편은 앞 편이 온 뒤에만 와요
+// 순서: 먼저 열린 조건(스테이지 순) → 편성 중인 사원 → 데이터 순서. 같은 사원의 다음 편은 앞 편이 온 뒤에만 와요 (스토리 메신저와 사원 메신저는 따로 셈)
 export function deliverThreads(max = 3) {
   S.inbox = S.inbox || {};
   const all = G.threads || [], got = t => !!(S.threads[t.id]?.done || S.inbox[t.id]);
   const stages = allStages().map(x => x.s.id), rank = t => { const i = t.trigger?.type === 'clear' ? stages.indexOf(t.trigger.value) : -1; return i < 0 ? 0 : i; };
-  const pend = all.filter(t => threadReady(t) && !got(t) && all.slice(0, all.indexOf(t)).every(p => p.charId !== t.charId || got(p)));
+  const pend = all.filter(t => threadReady(t) && !got(t) && all.slice(0, all.indexOf(t)).every(p => p.charId !== t.charId || !!p.story !== !!t.story || got(p)));
   pend.sort((a, b) => (rank(a) - rank(b)) || (S.squad.includes(b.charId) - S.squad.includes(a.charId)) || (all.indexOf(a) - all.indexOf(b)));
   const out = [];
   for (const t of pend) { if (out.length >= max) break; if (out.some(o => o.charId === t.charId)) continue; S.inbox[t.id] = Date.now(); out.push(t); }

@@ -8,7 +8,8 @@ export function parseScript(t) {
   return String(t || '').split('\n').map(l => l.trim()).filter(Boolean).map(raw => {
     let l = raw, cond = 0, m, o;
     if ((m = l.match(/^(\d)\)\s*(.+)$/))) { cond = +m[1]; l = m[2]; }
-    if (/^\[소품\s*끝\]$/.test(l)) o = { type: 'cmd', cmd: '소품끝' };
+    if (l[0] === '\\') o = { type: 'nar', text: l.slice(1) }; // '\'로 시작하면 그대로 지문
+    else if (/^\[소품\s*끝\]$/.test(l)) o = { type: 'cmd', cmd: '소품끝' };
     else if (/^\[음악\s*끝\]$/.test(l)) o = { type: 'cmd', cmd: '음악끝' };
     else if (/^\[톡\s*끝\]$/.test(l)) o = { type: 'cmd', cmd: '톡끝' };
     else if (/^\[(CG|사진)\s*끝\]$/i.test(l)) o = { type: 'cmd', cmd: 'CG끝' };
@@ -79,6 +80,8 @@ export function playStory(title, script) {
       const box = el('vnChar');
       if (!c) { box.style.opacity = box.dataset.id ? '.35' : '0'; return; }
       if (c.npc) { box.style.opacity = '1'; box.className = 'vn-char'; if (box.dataset.id !== 'npc:' + c.npc) { box.dataset.id = 'npc:' + c.npc; swapImg(box, c.url); } return; }
+      // 표정 그림이 없으면 표정 없이 띄워요
+      if (face && !(c.faces || []).some(x => x.name === face && img(x.id))) face = '';
       const u = charImg(c, face); const isUp = !!(c.upper && img(c.upper.id) && !face);
       box.style.opacity = '1'; box.className = 'vn-char' + (isUp ? '' : ' up');
       if (box.dataset.id !== c.id + face) { box.dataset.id = c.id + face; swapImg(box, u); }
