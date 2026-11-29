@@ -196,6 +196,8 @@ export function stageOpen(id) { const all = allStages(); const i = all.findIndex
 export function threadReady(t) {
   const tr = t.trigger || {};
   if (t.needOwn && !S.owned[t.charId]) return false;
+  // aff를 함께 적으면 그 사원의 호감도도 채워야 열려요 (예: 7-10 클리어 + 호감도 2)
+  if (tr.aff) { const o = S.owned[t.charId]; if (!o || o.aff < +tr.aff) return false; }
   if (tr.type === 'clear') return !!S.cleared[tr.value];
   if (tr.type === 'own') return !!S.owned[tr.value || t.charId];
   if (tr.type === 'aff') { const o = S.owned[t.charId]; return !!o && o.aff >= (+tr.value || 0); }
