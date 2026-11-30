@@ -42,3 +42,16 @@
 .ft.t1{border-top:3px solid #6d8fb8}.ft.t2{border-top:3px solid var(--stamp)}.ft.t0{border-top:3px solid #8aa77a}
 .ft.lockd{opacity:.5;border-style:dashed}
 .ft.done b{color:var(--navy)}
+
+/* 캐릭터 스토리 · 이벤트 스토리 */
+.side-art{width:100%;max-height:180px;object-fit:cover;object-position:center 18%;border-radius:12px;border:1px solid var(--line);margin:4px 0 6px;display:block}
+.thread.lockd{opacity:.5}
+.ev-card{display:flex;gap:12px;align-items:stretch;width:100%;padding:0;margin:8px 0;text-align:left;border-radius:10px;overflow:hidden;background:var(--paper);border:1px solid var(--line);box-shadow:var(--shadow);position:relative}
+.ev-card>img,.ev-card .ev-ph{width:42%;min-height:96px;max-height:120px;object-fit:cover;object-position:center 18%;flex:none;background:linear-gradient(135deg,var(--line),transparent)}
+.ev-card .ev-info{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:10px 12px 10px 0;flex:1;min-width:0}
+.ev-card.lockd{opacity:.6}
+.ev-card .dot{top:8px;right:8px}
+.tag.ev-live{color:var(--ac);border-color:var(--ac)}
+.tag.ev-rerun{color:var(--warn);border-color:var(--warn)}
+.lmenu .lm-main span.dot{position:absolute;display:block;top:10px;right:10px;padding:0;opacity:1;width:9px;height:9px}
+.lmenu .lm-main span.dot::before{content:none}

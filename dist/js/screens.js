@@ -9,6 +9,7 @@ import {
 } from './state.js';
 import { playStory, playLines, parseScript } from './story.js';
 import { runBattle } from './battle.js';
+import { stories, storyById, epById, charStories, eventState, eventEnd, parseDate, colLeft, epLeft, epOpen, colDone, epReward, colNew, sideBadge } from './side.js';
 import { banners, pull, pullShow, COST1, COST10, rates, poolOf } from './gacha.js';
 
 const scr = () => $('#screen');
@@ -109,7 +110,7 @@ const SCREENS = {
       </nav>
       <div id="bub"></div>
       <nav class="lmenu">
-        <button class="lm-main" data-go="ops" style="--i:0"><small>OPERATION</small><b>${esc(T('ops'))}</b><span>${esc(nextOp())}</span><i class="lm-go">${LICON.arrow}</i></button>
+        <button class="lm-main" data-go="ops" style="--i:0"><small>OPERATION</small><b>${esc(T('ops'))}</b><span>${esc(nextOp())}</span><i class="lm-go">${LICON.arrow}</i>${sideBadge() ? '<span class="dot"></span>' : ''}</button>
         ${[['crew', 'crew', T('crew'), 'STAFF'], ['recruit', 'spark', T('gacha'), 'RECRUIT', '', 'hot'], ['talk', 'chat', '메신저', 'MESSENGER', b.talk], ['dispatch', 'compass', T('dispatch'), 'DISPATCH', b.disp]]
           .map(([g, i, n, en, d, cls], k) => `<button class="lm-row ${cls || ''}" data-go="${g}" style="--i:${k + 1}"><em>0${k + 2}</em>${LICON[i]}<b>${esc(n)}</b><small>${en}</small>${d ? '<span class="dot"></span>' : ''}${cls === 'hot' ? '<span class="lm-tag">모집 중</span>' : ''}</button>`).join('')}
       </nav></div>`;
@@ -222,7 +223,8 @@ const SCREENS = {
     const c = charById(id); if (!c) return go('crew');
     const o = S.owned[c.id];
     const st = stats(c, o || { lv: 1, limit: 0, wlv: 0, aff: 0 });
-    const tabs = [['info', '정보'], ['grow', T('enhance')], ['lines', '대사'], ['files', T('files')], ['gallery', '갤러리']];
+    const cst = charStories(c.id);
+    const tabs = [['info', '정보'], ['grow', T('enhance')], ['lines', '대사'], ['files', T('files')], ...(cst.length ? [['story', '스토리']] : []), ['gallery', '갤러리']];
     const t = CHTAB[c.id] || tab;
     const body = {
       info: () => `<div class="card"><div class="stats"><div>HP<b>${fmt(st.hp)}</b></div><div>공격<b>${fmt(st.atk)}</b></div><div>방어<b>${fmt(st.def)}</b></div><div>속도<b>${fmt(st.spd)}</b></div><div>전투력<b>${fmt(power(c, o))}</b></div><div>소속<b style="color:var(--tx)">${esc(c.faction || '-')}</b></div></div></div>
@@ -251,6 +253,7 @@ const SCREENS = {
           + sec('터치 · 머리', c.touch?.head, !!o) + sec('터치 · 몸', c.touch?.body, !!o) + sec('터치 · 특수', (c.touch?.chest || []).flat(), !!o && aff >= 1)
           + sec('레벨 업', c.lvLines, !!o) + sec('중복 영입', c.dupLines, !!o && o.dup > 0);
       },
+      story: () => cst.map(col => `<h3 style="margin:12px 0 4px;font-size:15px">${esc(col.title)} <span class="muted" style="font-weight:400">${colDone(col)} / ${col.eps.length}</span></h3>${epList(col)}`).join(''),
       files: () => (c.files || []).map((f, i) => filesOpen(c, f) ? `<div class="card"><b>${esc(T('files'))} ${i + 1}</b><p style="font-size:14px;line-height:1.75;margin:6px 0 0">${esc(fill(f.text, S))}</p></div>`
         : `<div class="card lock"><b>${esc(T('files'))} ${i + 1}</b><p class="muted">🔒 ${f.dup > 1 ? `중복 영입 ${f.dup - 1}회 이상` : '계약 후'} 열려요</p></div>`).join('') || '<p class="muted">기록이 없어요</p>',
       gallery: () => {
@@ -287,6 +290,7 @@ const SCREENS = {
       },
       w() { const wc = wCost(o); if (!pay(wc)) { toast('재료가 부족해요'); return; } o.wlv++; save(); sfx('up'); refresh(); },
       view(v) { if (v) viewImg(img(v)); },
+      ep: v => playEp(v),
     });
   },
 
@@ -299,8 +303,8 @@ const SCREENS = {
     scr().innerHTML = header(T('ops')) + `<div class="body">
       <div class="card"><div class="row"><b class="grow">편성 · 전투력 ${fmt(tp)}</b><button class="btn sub sm" data-act="edit">편성 변경</button></div>
         <div class="squad-pick">${[0, 1, 2, 3].map(i => sq[i] ? `<div class="cc">${thumb(sq[i])}<span class="ce">${elTag(sq[i].elem)}</span><span class="cn">${esc(sq[i].name)}</span></div>` : '<div class="empty" data-act="edit">+</div>').join('')}</div></div>
-      <div class="tabs"><button class="${tab === 'story' ? 'on' : ''}" data-go="ops:story">메인 스토리</button><button class="${tab === 'farm' ? 'on' : ''}" data-go="ops:farm">${esc(T('farm'))}</button></div>
-      ${tab === 'story' ? (G.chapters || []).map(ch => `<h3 style="margin:14px 0 4px;font-size:15px">${esc(ch.title)}</h3>${chMap(ch)}${ch.stages.map(s => {
+      <div class="tabs">${[['story', '메인 스토리'], ['char', '캐릭터 스토리', stories('char').some(colNew)], ['event', '이벤트', stories('event').some(colNew)], ['farm', T('farm')]].map(([k, n, d]) => `<button class="${tab === k ? 'on' : ''}" data-go="ops:${k}" style="position:relative">${esc(n)}${d ? '<span class="dot"></span>' : ''}</button>`).join('')}</div>
+      ${tab === 'char' ? charStoryList() : tab === 'event' ? eventList() : tab === 'story' ? (G.chapters || []).map(ch => `<h3 style="margin:14px 0 4px;font-size:15px">${esc(ch.title)}</h3>${chMap(ch)}${ch.stages.map(s => {
         const op = stageOpen(s.id), dn = !!S.cleared[s.id];
         return `<button class="stage ${dn ? 'done' : ''} ${op ? '' : 'lockd'}" data-act="stage" data-v="${s.id}"><span class="no">${esc(s.title.split(/[.\s]/)[0])}</span><span class="grow">${esc(s.title.replace(/^[\d-]+\.\s*/, ''))}<br><span class="muted">${s.enemies.length ? s.enemies.map(e => `${e.name}${e.boss ? ' 👑' : ''}`).join(', ') : '스토리'}</span></span>${dn ? '' : `<span class="rw">${ic('gems')}${s.reward}</span>`}</button>`;
       }).join('')}`).join('') : farms.map(f => {
@@ -314,6 +318,7 @@ const SCREENS = {
     </div>`;
     bind({
       edit: () => squadEdit().then(refresh),
+      ep: v => playEp(v),
       async stage(id) {
         if (!stageOpen(id)) { toast('이전 작전을 먼저 끝내요'); return; }
         const { ch, s } = st.find(x => x.s.id === id);
@@ -382,6 +387,21 @@ const SCREENS = {
       <div class="chat" id="chat"></div><div class="chat-ch" id="chch"></div>`;
     bind();
     playThread(t, c);
+  },
+
+  // ============ 캐릭터 스토리 · 이벤트 스토리 ============
+  side(id) {
+    const col = storyById(id); if (!col || (col.draft && !stories().includes(col))) return go('ops', 'char');
+    const ev = col.kind === 'event', c = col.charId && charById(col.charId);
+    const art = sideArt(col), left = colLeft(col);
+    scr().innerHTML = header(col.title, ev ? 'ops:event' : 'ops:char') + `<div class="body">
+      ${art ? `<img class="side-art" src="${art}" alt="">` : ''}
+      <div class="card"><div class="row"><b class="grow">${esc(col.title)}</b>${ev ? eventTag(col) : ''}<span class="muted">${colDone(col)} / ${col.eps.length}</span></div>
+        ${ev ? `<p class="muted" style="margin:4px 0 0">${esc(periodText(col))}</p>` : c ? `<p class="muted" style="margin:4px 0 0">${esc(c.name)}의 이야기</p>` : ''}
+        ${col.desc ? `<p style="font-size:14px;line-height:1.7;margin:6px 0 0;white-space:pre-wrap">${esc(fill(col.desc, S))}</p>` : ''}
+        ${left.length ? `<p class="muted" style="margin:6px 0 0">🔒 ${esc(left.join(' · '))}</p>` : ''}</div>
+      ${epList(col)}</div>`;
+    bind({ ep: v => playEp(v) });
   },
 
   // ============ 현장파견 ============
@@ -476,10 +496,12 @@ const SCREENS = {
         ${w.lore ? `<div class="card"><b>배경</b><p style="font-size:14px;line-height:1.75;white-space:pre-wrap">${esc(w.lore)}</p></div>` : ''}
         <button class="stage" data-go="codex"><span class="no">⚑</span><span class="grow">팩션 도감<br><span class="muted">세력 소개와 소속 사원 모으기</span></span></button>`
         : `${G.opening?.prologue ? '<button class="stage" data-act="pro"><span class="no">✦</span><span class="grow">프롤로그</span></button>' : ''}
-        ${cleared.map(({ s }) => `<button class="stage" data-act="st" data-v="${s.id}"><span class="no">▶</span><span class="grow">${esc(s.title)}</span></button>`).join('') || '<p class="muted">작전을 끝내면 여기서 다시 볼 수 있어요.</p>'}`}</div>`;
+        ${cleared.map(({ s }) => `<button class="stage" data-act="st" data-v="${s.id}"><span class="no">▶</span><span class="grow">${esc(s.title)}</span></button>`).join('') || '<p class="muted">작전을 끝내면 여기서 다시 볼 수 있어요.</p>'}
+        ${[['char', '캐릭터 스토리'], ['event', '이벤트 스토리']].map(([k, n]) => { const cols = stories(k).filter(colDone); return cols.length ? `<h3 style="margin:14px 0 4px;font-size:15px">${n}</h3>` + cols.map(col => col.eps.map((e, i) => S.cleared[e.id] ? `<button class="stage" data-act="sep" data-v="${e.id}"><span class="no">▶</span><span class="grow">${esc(col.title)}<br><span class="muted">${i + 1}화 · ${esc(e.title)}</span></span></button>` : '').join('')).join('') : ''; }).join('')}`}</div>`;
     bind({
       async pro() { await playStory('프롤로그', G.opening?.prologue); refresh(); },
       async st(id) { const { s } = allStages().find(x => x.s.id === id); await playStory(s.title, s.pre); await playStory(s.title, s.post); refresh(); },
+      async sep(id) { const { ep } = epById(id); await playStory(ep.title, ep.pre); if (ep.post) await playStory(ep.title, ep.post); refresh(); },
     });
   },
 
@@ -620,6 +642,86 @@ export function farmEnemies(k, t = 0) {
     const boss = !!T0.boss && i === 2, b = boss ? 1.8 : 1;
     return { name: nm(i), elem: E[(i + k.length) % E.length], hp: Math.round(T0.hp * b), atk: Math.round(T0.atk * (boss ? 1.15 : 1)), def: T0.def, spd: 95 + i * 5, boss };
   });
+}
+// ---- 캐릭터 스토리 · 이벤트 스토리 ----
+const sideArt = col => (col.banner && (libImg(null, col.banner) || img(col.banner))) || (col.charId && charById(col.charId) && (img(charById(col.charId).illust?.id) || upper(charById(col.charId)))) || null;
+const md = t => { const d = new Date(t); return `${d.getMonth() + 1}.${String(d.getDate()).padStart(2, '0')}`; };
+function periodText(col) {
+  const st = eventState(col), p = col.period || {};
+  const span = w => `${md(parseDate(w.start))} ~ ${md(parseDate(w.end, true))}`;
+  const end = eventEnd(col), left = end - Date.now();
+  const remain = end < Infinity ? ` · ${left > 864e5 ? `${Math.ceil(left / 864e5)}일` : `${Math.max(1, Math.ceil(left / 36e5))}시간`} 남음` : '';
+  if (st === 'soon') return `${span(p)} · 곧 시작`;
+  if (st === 'live') return span(p) + remain;
+  if (st === 'rerun') return `복각 ${span((col.reruns || []).find(w => Date.now() <= parseDate(w.end, true) && Date.now() >= parseDate(w.start)))}${remain}`;
+  if (st === 'perm') return `${span(p)} · 상시 개방`;
+  return `${span(p)} · 종료 (읽은 화는 기록실에서 다시 볼 수 있어요)`;
+}
+function eventTag(col) {
+  const st = eventState(col);
+  return `<span class="tag ev-${st}">${{ soon: '예정', live: '진행 중', rerun: '복각', perm: '상시', ended: '종료' }[st]}</span>`;
+}
+function epList(col) {
+  return (col.eps || []).map((e, i) => {
+    const dn = !!S.cleared[e.id], left = epLeft(col, e), op = !left.length;
+    const sub = op ? (e.enemies?.length ? e.enemies.map(x => `${x.name}${x.boss ? ' 👑' : ''}`).join(', ') : '스토리') : `🔒 ${left.join(' · ')}`;
+    return `<button class="stage ${dn ? 'done' : ''} ${op ? '' : 'lockd'}" data-act="ep" data-v="${e.id}"><span class="no">${i + 1}화</span><span class="grow">${esc(e.title)}<br><span class="muted">${esc(sub)}</span></span>${dn ? '' : `<span class="rw">${esc(rewardText(epReward(e)))}</span>`}</button>`;
+  }).join('') || '<p class="muted">아직 들어온 이야기가 없어요.</p>';
+}
+// 캐릭터 스토리 목록: 이야기가 있는 사원마다 한 줄 (가진 사원 먼저)
+function charStoryList() {
+  const cols = stories('char').slice().sort((a, b) => (!!S.owned[b.charId] - !!S.owned[a.charId]) || (G.chars.findIndex(c => c.id === a.charId) - G.chars.findIndex(c => c.id === b.charId)));
+  return cols.map(col => {
+    const c = charById(col.charId), left = colLeft(col);
+    return `<button class="thread ${left.length ? 'lockd' : ''}" data-go="side:${col.id}"><div class="av">${c && small(c) ? `<img src="${small(c)}" alt="">` : ''}</div><div class="grow"><b style="font-size:14px">${esc(c?.name || '')}</b><div class="muted">${esc(col.title)}${left.length ? ` · 🔒 ${esc(left.join(' · '))}` : ''}</div></div><span class="muted">${colDone(col)} / ${col.eps.length}</span>${colNew(col) ? '<span class="dot"></span>' : ''}</button>`;
+  }).join('') || '<p class="muted" style="margin-top:12px">아직 열린 캐릭터 스토리가 없어요.</p>';
+}
+// 이벤트 목록: 진행 중 · 복각 · 상시 · 예정 (끝난 이벤트는 기록실에서만)
+function eventList() {
+  const ORD = { live: 0, rerun: 1, perm: 2, soon: 3 };
+  const cols = stories('event').filter(c => eventState(c) in ORD).sort((a, b) => ORD[eventState(a)] - ORD[eventState(b)]);
+  return cols.map(col => {
+    const art = sideArt(col), left = colLeft(col);
+    return `<button class="ev-card ${left.length ? 'lockd' : ''}" data-go="side:${col.id}">${art ? `<img src="${art}" alt="">` : '<div class="ev-ph"></div>'}<div class="ev-info"><div class="row"><b class="grow">${esc(col.title)}</b>${eventTag(col)}</div><span class="muted">${esc(periodText(col))}</span>${left.length && eventState(col) !== 'soon' ? `<span class="muted">🔒 ${esc(left.join(' · '))}</span>` : ''}<span class="muted">${colDone(col)} / ${col.eps.length}화</span></div>${colNew(col) ? '<span class="dot"></span>' : ''}</button>`;
+  }).join('') || '<p class="muted" style="margin-top:12px">지금 진행 중인 이벤트가 없어요.</p>';
+}
+// 화 하나 재생: 스토리만 있으면 읽고, 적이 있으면 전 이야기 → 전투 → 후 이야기 (메인 스토리 스테이지와 같아요)
+async function playEp(id) {
+  const f = epById(id); if (!f) return;
+  const { col, ep } = f, left = epLeft(col, ep);
+  if (left.length) { toast(`${left.join(' · ')} 후 열려요`); return; }
+  const first = !S.cleared[ep.id], rw = epReward(ep), name = `${col.title} · ${ep.title}`;
+  const c = col.kind === 'char' && charById(col.charId);
+  const clear = async win => {
+    if (first) {
+      S.cleared[ep.id] = Date.now();
+      // 캐릭터 스토리는 처음 읽으면 그 사원 호감 경험치도 조금 올라요 (메신저와 같은 20)
+      const ups = c ? addAff(c.id, 20) : [];
+      save(); give(rw, true);
+      await modal(`<h3>${win ? '작전 성공!' : esc(ep.title)}</h3><p>${esc(rewardText(rw))}</p>${ups.length ? `<p class="muted">${esc(c.name)} 호감도 ${ups.at(-1)}단계!</p>` : ''}${newThreads()}`);
+    } else if (win) await modal(`<h3>작전 성공!</h3><p class="muted">이미 받은 보상이에요.</p>`);
+  };
+  if (!ep.enemies?.length) {
+    const r = await modal(`<h3>${esc(ep.title)}</h3><p class="muted">${esc(col.title)}</p><p style="margin:10px 0 0">${first ? `첫 열람 보상: ${esc(rewardText(rw))}` : '이미 읽은 이야기예요.'}</p>`,
+      [{ label: '취소', cls: 'sub', value: 0 }, { label: first ? '읽기' : '다시 보기', value: 1 }]);
+    if (!r) return;
+    await playStory(name, ep.pre); if (ep.post) await playStory(name, ep.post);
+    await clear(false); refresh(); return;
+  }
+  if (!await needSquad()) return;
+  const r = await modal(`<h3>${esc(ep.title)}</h3><p class="muted">${esc(col.title)}</p>
+    ${ep.enemies.map(e => `<div class="sw"><span>${elTag(e.elem)} ${esc(e.name)}${e.boss ? ' 👑' : ''}</span><span class="muted">HP ${fmt(e.hp)} · 공격 ${e.atk}</span></div>`).join('')}
+    <p style="margin:10px 0 0">${first ? `첫 클리어 보상: ${esc(rewardText(rw))}` : '보상은 이미 받았어요.'}</p>`,
+    [{ label: '취소', cls: 'sub', value: 0 }, ...(first ? [] : [{ label: '스토리 다시 보기', cls: 'sub', value: 2 }]), { label: '출격', value: 1 }]);
+  if (!r) return;
+  if (r === 2) { await playStory(name, ep.pre); if (ep.post) await playStory(name, ep.post); refresh(); return; }
+  if (first && ep.pre) await playStory(name, ep.pre);
+  const bgName = (parseScript(ep.pre).find(l => l.type === 'cmd' && l.cmd === '배경') || {}).arg;
+  const res = await runBattle({ title: ep.title, bg: bgName, enemies: ep.enemies, squad: squadChars(), scale: squadScale() });
+  if (!res.win) { await modal('<h3>작전 실패</h3><p class="muted">사원을 육성하거나 편성을 바꿔서 다시 도전해요.</p>'); refresh(); return; }
+  count('battle'); afterBattle(res);
+  if (first && ep.post) await playStory(name, ep.post);
+  await clear(true); refresh();
 }
 function afterBattle(res) {
   const ups = [];
