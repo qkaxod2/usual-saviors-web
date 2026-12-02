@@ -39,9 +39,23 @@ function charImg(c, face) {
   return upper(c) || standing(c);
 }
 
+function emoClass(face) {
+  if (!face) return '';
+  if (/당황|놀람|경악|충격|다급|얼어붙음/.test(face)) return 'emo-shock';
+  if (/한숨|피곤|슬픔|쓸쓸|울먹|씁쓸|고통|불안|걱정|고민/.test(face)) return 'emo-sink';
+  if (/전투|분노|화남|개안|서늘|냉정|결의|경계|폭주|심각|긴장|짜증/.test(face)) return 'emo-sharp';
+  if (/부끄럼|속삭임/.test(face)) return 'emo-shy';
+  if (/미소|웃음|기쁨|활짝|감동|안도|안심|여유|장난|온화|평온/.test(face)) return 'emo-warm';
+  return '';
+}
+
 export function playStory(title, script) {
   const lines = parseScript(script);
   if (!lines.length) return Promise.resolve();
+  if (!lines.some(l => l.type === 'say' || l.type === 'nar' || l.type === 'choice')) {
+    for (const l of lines) if (l.type === 'cmd') { if (l.cmd === '음악') bgm(l.arg || ''); else if (l.cmd === '음악끝') bgm(''); }
+    return Promise.resolve();
+  }
   return new Promise(done => {
     const ov = $('#ov');
     ov.innerHTML = `<div class="vn" id="vn">
@@ -76,15 +90,30 @@ export function playStory(title, script) {
       box.querySelectorAll(':scope > :not(img.out)').forEach(x => x.remove());
       if (u) box.insertAdjacentHTML('beforeend', `<img src="${u}" alt="">`);
     };
-    const showChar = (c, face) => {
+    const pulseEmo = (box, rawFace) => {
+      const cls = emoClass(rawFace);
+      box.classList.remove('emo-shock', 'emo-sink', 'emo-sharp', 'emo-shy', 'emo-warm');
+      if (cls && !st.ff && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        void box.offsetWidth;
+        box.classList.add(cls);
+      }
+    };
+    const showChar = (c, face, listener) => {
       const box = el('vnChar');
-      if (!c) { box.style.opacity = box.dataset.id ? '.35' : '0'; return; }
-      if (c.npc) { box.style.opacity = '1'; box.className = 'vn-char'; if (box.dataset.id !== 'npc:' + c.npc) { box.dataset.id = 'npc:' + c.npc; swapImg(box, c.url); } return; }
-      // 표정 그림이 없으면 표정 없이 띄워요
+      if (!c) { box.style.opacity = box.dataset.id ? (listener ? '.68' : '.35') : '0'; return; }
+      const rawFace = face || '';
+      if (c.npc) {
+        box.style.opacity = '1'; box.className = 'vn-char';
+        if (box.dataset.id !== 'npc:' + c.npc) { box.dataset.id = 'npc:' + c.npc; swapImg(box, c.url); }
+        if (box.dataset.face !== rawFace) { box.dataset.face = rawFace; pulseEmo(box, rawFace); }
+        return;
+      }
+      // 표정 그림이 없으면 기본 스탠딩을 쓰되 감정 모션으로 표현해요
       if (face && !(c.faces || []).some(x => x.name === face && img(x.id))) face = '';
       const u = charImg(c, face); const isUp = !!(c.upper && img(c.upper.id) && !face);
       box.style.opacity = '1'; box.className = 'vn-char' + (isUp ? '' : ' up');
       if (box.dataset.id !== c.id + face) { box.dataset.id = c.id + face; swapImg(box, u); }
+      if (box.dataset.face !== rawFace) { box.dataset.face = rawFace; pulseEmo(box, rawFace); }
     };
     const type = (text, cls) => {
       const t = el('vnText'); t.className = 'vn-text ' + (cls || ''); st.full = text; st.typing = true; el('vnNext').hidden = true;
@@ -152,18 +181,21 @@ export function playStory(title, script) {
         const text = fill(L.text, SAVE);
         const big = st.big ? ' big' : ''; st.big = false;
         if (L.type === 'nar') {
-          showChar(null); el('vnName').textContent = ''; st.log.push({ who: '', text }); type(text, 'nar' + big); return;
+          showChar(null); el('vnName').className = 'vn-name'; el('vnName').textContent = ''; st.log.push({ who: '', text }); type(text, 'nar' + big); return;
         }
         // say
-        const c = charByName(L.who);
-        st.log.push({ who: L.who, text });
+        const isMe = L.who === '관리관' || L.who === G.meta.terms?.player || L.who === playerName(SAVE);
+        const dispWho = isMe ? playerName(SAVE) : fill(L.who, SAVE);
+        const c = isMe ? null : (charByName(L.who) || (/\(무전\)/.test(L.who) ? null : null));
+        st.log.push({ who: dispWho, text });
         if (st.phone) {
-          phoneMsg(L.who, text, L.who === playerName(SAVE) || L.who === G.meta.terms?.player);
-          el('vnName').textContent = L.who; type(text, big); return;
+          phoneMsg(dispWho, text, isMe);
+          el('vnName').className = 'vn-name' + (isMe ? ' me' : ''); el('vnName').textContent = dispWho; type(text, big); return;
         }
-        // 사원이 아닌 조연은 라이브러리 'npc' 그림이 있으면 그걸 보여 주고, 없으면 다른 캐릭터를 반투명하게 둬요
-        const npcU = !c && libImg('npc', L.who);
-        showChar(c || (npcU ? { npc: L.who, url: npcU } : null), L.face); el('vnName').textContent = fill(L.who, SAVE); type(text, big); return;
+        // 사원이 아닌 조연은 라이브러리 'npc' 그림이 있으면 그걸 보여 주고, 관리관 발화 시에는 대화 상대를 은은히 남겨 둬요
+        const npcU = !c && !isMe && libImg('npc', L.who);
+        showChar(c || (npcU ? { npc: L.who, url: npcU } : null), L.face, isMe);
+        el('vnName').className = 'vn-name' + (isMe ? ' me' : ''); el('vnName').textContent = dispWho; type(text, big); return;
       }
       await sleep(150); finish();
     };

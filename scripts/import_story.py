@@ -225,9 +225,14 @@ def main(src):
                 out, b, _ = convert_block(p['body'])
                 assert b is None
                 who = [re.match(r'^(.+?)(?: \[.+?\])?: ', x).group(1) for x in out if re.match(r'^[^\\\[\d선][^:]{0,20}: ', x)]
-                cid = next((names[w] for w in who if w in names), None) or names['클레이']
-                threads.append({'id': p['id'], 'charId': cid, 'title': f'{chn}장 · {p["title"]}', 'story': True,
-                                'trigger': {'type': 'clear', 'value': last}, 'needOwn': False, 'script': '\n'.join(out)})
+                matched_cid = next((names[w] for w in who if w in names), None)
+                cid = matched_cid or names['클레이']
+                th = {'id': p['id'], 'charId': cid, 'title': f'{chn}장 · {p["title"]}', 'story': True,
+                      'trigger': {'type': 'clear', 'value': last}, 'needOwn': False, 'script': '\n'.join(out)}
+                if not matched_cid and who:
+                    npc_who = next((w for w in who if w not in ('관리관', '{관리관}')), None)
+                    if npc_who: th['npc'] = npc_who
+                threads.append(th)
             continue
         if m_ch:
             chapters.append({'id': f'c{m_ch.group(1)}', 'ord': int(m_ch.group(1)) - 1, 'kind': 'main', 'title': h, 'stages': []}); continue

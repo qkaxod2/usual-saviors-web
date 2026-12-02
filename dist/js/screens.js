@@ -276,7 +276,7 @@ const SCREENS = {
         else { if (S.squad.length >= 4) { toast('편성은 4명까지예요'); return; } S.squad.push(c.id); }
         save(); refresh();
       },
-      lv() { if (lvUp()) { sfx('up'); save(); toast(pick(c.lvLines || ['좋아요!'])); refresh(); } else toast('재료가 부족해요'); },
+      lv() { if (lvUp()) { sfx('up'); save(); toast(fill(pick(c.lvLines || ['좋아요!']), S)); refresh(); } else toast('재료가 부족해요'); },
       lvmax() { let n = 0; while (lvUp()) n++; save(); if (n) { sfx('up'); toast(`레벨 +${n}`); refresh(); } else toast('재료가 부족해요'); },
       async limit() {
         const mc = limitCost(o); if (!canPay(mc)) { toast('재료가 부족해요'); return; }
@@ -370,15 +370,21 @@ const SCREENS = {
   talk() {
     const ts = (G.threads || []).filter(threadOpen);
     scr().innerHTML = header(T('talk')) + `<div class="body">${ts.length ? ts.map(t => {
-      const c = charById(t.charId); const d = S.threads[t.id]?.done;
-      return `<button class="thread" data-go="thread:${t.id}"><div class="av">${c && small(c) ? `<img src="${small(c)}">` : ''}</div><div class="grow"><b style="font-size:14px">${esc(c?.name || '?')}</b><div class="muted">${esc(t.title)}</div></div>${d ? '<span class="muted">읽음</span>' : '<span class="dot" style="position:static"></span>'}</button>`;
+      const c = t.npc ? null : charById(t.charId); const d = S.threads[t.id]?.done;
+      const sender = t.npc || c?.name || '?';
+      const npcImg = t.npc && libImg('npc', t.npc);
+      const avHtml = npcImg ? `<img src="${npcImg}">` : (c && small(c) ? `<img src="${small(c)}">` : `<div class="ph" style="width:100%;height:100%;font-size:15px">${esc(sender[0])}</div>`);
+      return `<button class="thread" data-go="thread:${t.id}"><div class="av">${avHtml}</div><div class="grow"><b style="font-size:14px">${esc(sender)}</b><div class="muted">${esc(t.title)}</div></div>${d ? '<span class="muted">읽음</span>' : '<span class="dot" style="position:static"></span>'}</button>`;
     }).join('') : '<p class="muted">아직 온 메시지가 없어요. 작전을 진행하면 사원들이 말을 걸어와요.</p>'}</div>`;
     bind();
   },
   thread(id) {
     const t = (G.threads || []).find(x => x.id === id); if (!t) return go('talk');
-    const c = charById(t.charId);
-    scr().innerHTML = `<div class="top"><button class="back" data-go="talk">‹</button><div class="av" style="width:34px;height:34px;flex-basis:34px">${c && small(c) ? `<img src="${small(c)}">` : ''}</div><h1>${esc(c?.name || '')}<div class="muted" style="font-size:11px;font-weight:400">${esc(t.title)}</div></h1></div>
+    const c = t.npc ? null : charById(t.charId);
+    const sender = t.npc || c?.name || '';
+    const npcImg = t.npc && libImg('npc', t.npc);
+    const avHtml = npcImg ? `<img src="${npcImg}">` : (c && small(c) ? `<img src="${small(c)}">` : `<div class="ph" style="width:100%;height:100%;font-size:13px">${esc(sender[0] || '?')}</div>`);
+    scr().innerHTML = `<div class="top"><button class="back" data-go="talk">‹</button><div class="av" style="width:34px;height:34px;flex-basis:34px">${avHtml}</div><h1>${esc(sender)}<div class="muted" style="font-size:11px;font-weight:400">${esc(t.title)}</div></h1></div>
       <div class="chat" id="chat"></div><div class="chat-ch" id="chch"></div>`;
     bind();
     playThread(t, c);
@@ -631,7 +637,7 @@ function newThreads() {
   const ts = deliverThreads(3); save();
   if (!ts.length) return '';
   sfx('noti');
-  const names = ts.map(t => esc(charById(t.charId)?.name || ''));
+  const names = ts.map(t => esc(t.npc || charById(t.charId)?.name || ''));
   const who = names.length > 2 ? `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}명` : names.join(', ');
   return `<p style="margin-top:10px;color:var(--ac)">💬 ${who}에게서 메시지가 왔어요</p>`;
 }
@@ -695,8 +701,14 @@ async function playThread(t, c) {
   const chat = $('#chat'), ch = $('#chch');
   const lines = parseScript(t.script);
   const me = playerName(S);
+  const hostName = t.npc || c?.name || '';
   let pick = 0, alive = true;
-  const add = (text, mine, who) => { if (!$('#chat')) { alive = false; return; } chat.insertAdjacentHTML('beforeend', `<div class="msg ${mine ? 'me' : ''}">${!mine && who && who !== c?.name ? `<span class="who">${esc(who)}</span>` : ''}${esc(fill(text, S))}</div>`); chat.scrollTop = 1e6; };
+  const add = (text, mine, who, htmlBody) => {
+    if (!$('#chat')) { alive = false; return; }
+    const inner = htmlBody || esc(fill(text, S));
+    chat.insertAdjacentHTML('beforeend', `<div class="msg ${mine ? 'me' : ''}">${!mine && who && who !== hostName ? `<span class="who">${esc(who)}</span>` : ''}${inner}</div>`);
+    chat.scrollTop = 1e6;
+  };
   const replay = S.threads[t.id]?.done;
   for (const L of lines) {
     if (!alive || !$('#chat')) return;
@@ -709,6 +721,15 @@ async function playThread(t, c) {
       });
       ch.innerHTML = ''; pick = v; add(L.opts[v - 1], true); await sleep(300); continue;
     }
+    if (L.type === 'cmd' && (L.cmd === '사진' || L.cmd === '소품')) {
+      const who = L.who || hostName;
+      const isMine = who === me || who === T('player');
+      if (!replay) { const ty = document.createElement('div'); ty.className = 'typing'; ty.textContent = `${who} 사진 전송 중…`; chat.append(ty); chat.scrollTop = 1e6; await sleep(520); ty.remove(); }
+      const u = libImg('photo', L.arg) || libImg('cg', L.arg) || libImg('prop', L.arg) || libImg(null, L.arg);
+      add(L.arg, isMine, who, `<span class="ph-att">${u ? `<img src="${u}" alt="">` : ''}📷 ${esc(fill(L.arg, S))}</span>`); sfx('btn');
+      if (replay) await sleep(60);
+      continue;
+    }
     if (L.type === 'say' || L.type === 'nar') {
       if (!replay) { const ty = document.createElement('div'); ty.className = 'typing'; ty.textContent = `${L.who || ''} 입력 중…`; chat.append(ty); chat.scrollTop = 1e6; await sleep(Math.min(1400, 350 + L.text.length * 22)); ty.remove(); }
       add(L.text, L.who === me || L.who === T('player'), L.who); sfx('btn');
@@ -718,8 +739,8 @@ async function playThread(t, c) {
   if (!$('#chat')) return;
   if (!S.threads[t.id]?.done) {
     S.threads[t.id] = { done: true, at: Date.now() }; count('talk');
-    const ups = addAff(t.charId, 20); give({ gems: 30 }, true); save();
-    toast(`💎 30${ups.length ? ` · ${c?.name} 호감도 상승!` : ''}`);
+    const ups = t.npc ? [] : addAff(t.charId, 20); give({ gems: 30 }, true); save();
+    toast(`💎 30${ups.length && c ? ` · ${c.name} 호감도 상승!` : ''}`);
   }
   ch.innerHTML = '<button data-go="talk">목록으로</button>';
 }

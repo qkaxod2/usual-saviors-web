@@ -210,7 +210,7 @@ export function deliverThreads(max = 3) {
   S.inbox = S.inbox || {};
   const all = G.threads || [], got = t => !!(S.threads[t.id]?.done || S.inbox[t.id]);
   const stages = allStages().map(x => x.s.id), rank = t => { const i = t.trigger?.type === 'clear' ? stages.indexOf(t.trigger.value) : -1; return i < 0 ? 0 : i; };
-  const pend = all.filter(t => threadReady(t) && !got(t) && all.slice(0, all.indexOf(t)).every(p => p.charId !== t.charId || !!p.story !== !!t.story || got(p)));
+  const pend = all.filter(t => threadReady(t) && !got(t) && all.slice(0, all.indexOf(t)).every(p => p.charId !== t.charId || !!p.story !== !!t.story || (p.needOwn && !t.needOwn && !S.owned[p.charId]) || got(p)));
   pend.sort((a, b) => (rank(a) - rank(b)) || (S.squad.includes(b.charId) - S.squad.includes(a.charId)) || (all.indexOf(a) - all.indexOf(b)));
   const out = [];
   for (const t of pend) { if (out.length >= max) break; if (out.some(o => o.charId === t.charId)) continue; S.inbox[t.id] = Date.now(); out.push(t); }

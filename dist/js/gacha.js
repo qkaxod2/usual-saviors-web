@@ -1,6 +1,6 @@
 // 영입(가챠)
 import { $, esc, sfx, bgm, sleep, toast, confirmBox, modal } from './util.js';
-import { G, T, charById, standing, upper, small, img, rarName, roleName } from './data.js';
+import { G, T, charById, standing, upper, small, img, rarName, roleName, fill } from './data.js';
 import { S, save, addChar, count, give } from './state.js';
 
 export const COST1 = 160, COST10 = 1600;
@@ -83,7 +83,7 @@ export async function pullShow(res) {
           <div class="idm"><span>${esc(r.c.faction || '')}</span><span>${esc(roleName(r.c.role) || '')}${r.c.elem ? ' · ' + esc(r.c.elem) : ''}</span></div>
           <div class="idbar"></div></div>
       </div>
-      <p class="muted" style="position:relative;margin:12px 24px 10px;text-align:center">${esc(r.kind === 'new' ? r.c.intro || '' : r.kind === 'dup' ? '중복 영입 · 잠재 해금' : `최대 중복 · ${T('core')} +2`)}</p>
+      <p class="muted" style="position:relative;margin:12px 24px 10px;text-align:center">${esc(r.kind === 'new' ? fill(r.c.intro || '', S) : r.kind === 'dup' ? fill((r.c.dupLines && r.c.dupLines[0]) || '중복 영입 · 잠재 해금', S) : `최대 중복 · ${T('core')} +2`)}</p>
       ${res.length > 1 ? '<button class="btn sub sm" id="rvSkip" style="position:relative">건너뛰기</button>' : ''}</div>`;
     sfx(r.c.rarity === 3 ? 'ssr' : 'card');
     await new Promise(ok => { $('#rv', ov).onclick = e => { if (e.target.id === 'rvSkip') skip = true; ok(); }; });
