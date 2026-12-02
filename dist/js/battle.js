@@ -3,7 +3,7 @@
 // - 4인 SD 픽셀 스쿼드가 실시간으로 자동 이동·공격·스킬·투사체 교전 (15~25초 컷)
 // - 기본 AUTO ON + x1 / x2 / x3 배속 지원, 원할 때 하단 카드 1탭 필살기 & 「存」 인장 결재 개입
 import { $, esc, sfx, bgm, sleep, rand, pick, confirmBox } from './util.js';
-import { G, libImg, upper, small, standing, elemMult, bgCss } from './data.js';
+import { G, libImg, upper, small, standing, elemMult, bgCss, charByName } from './data.js';
 import { S, stats, save } from './state.js';
 
 const n0 = n => Math.round(n).toLocaleString('ko-KR');
@@ -114,9 +114,12 @@ function makeFoe(e, idx, total, scale) {
   const tough = e.tough || (e.boss ? 6 : 3);
   const homeX = e.boss ? 740 : 650 + (idx % 2) * 75 + Math.floor(idx / 2) * 40;
   const laneY = 342 + (idx - (total - 1) / 2) * 34;
+  const baseName = String(e.name || '').replace(/\s*\(.+?\)\s*$/, '').trim();
+  const fc = charByName(baseName) || (e.name === '여우불 분신' ? charByName('아마츠키') : null);
   return {
     side: 'e', src: e, name: e.name, label: e.name, elem: e.elem || '망각',
     boss: !!e.boss, ai,
+    spriteId: fc ? fc.id : null, decoy: e.name === '여우불 분신',
     hp: Math.round(e.hp * k), mhp: Math.round(e.hp * k),
     atk: Math.round(e.atk * Math.sqrt(k)), def: Math.round(e.def * Math.sqrt(k)),
     spd: e.spd || 100,
@@ -187,7 +190,7 @@ export function runBattle(opt) {
       if (u) { const im = new Image(); im.onload = () => { e.img = im; }; im.src = u; }
     });
 
-    await Promise.all([loadSprites(A.map(a => a.id)), loadFx()]);
+    await Promise.all([loadSprites([...A.map(a => a.id), ...E.map(e => e.spriteId).filter(Boolean)]), loadFx()]);
 
     const ov = $('#ov'); ov.hidden = false;
     // 기본값: 조작 최소화를 위해 auto 기본 ON (유저가 명시적으로 끈 적 없으면 true)
@@ -786,7 +789,34 @@ export function runBattle(opt) {
             ctx.stroke();
           }
         } else {
-          if (u.img) {
+          const sim = u.spriteId && _spriteImgs.get(u.spriteId);
+          const smeta = u.spriteId && _spriteMeta?.[u.spriteId];
+          if (sim && smeta) {
+            const anim = smeta.anims[u.state] || smeta.anims.idle;
+            const fi = anim.start + (Math.floor((t * 1000) / anim.ms) % anim.count);
+            let sx = 1, sy = 1, hop = 0, rot = 0;
+            if (u.state === 'idle') {
+              const s = Math.sin(t * 4.2 + u.hopT);
+              sx = 1 - 0.025 * s; sy = 1 + 0.03 * s;
+            } else if (u.state === 'walk') {
+              hop = -Math.abs(Math.sin(t * 12 + u.hopT)) * 9; rot = -0.05;
+            } else if (u.state === 'attack') {
+              sx = 1.06; sy = 0.96; rot = -0.07;
+            } else if (u.state === 'hit') {
+              rot = 0.14;
+            }
+            const drawSz = u.boss ? 120 : 106;
+            ctx.save();
+            ctx.translate(ux, uy + hop - jy);
+            ctx.scale(u.face || -1, 1);
+            ctx.rotate(rot);
+            ctx.scale(sx, sy);
+            if (u.decoy) ctx.globalAlpha = 0.64;
+            if (u.flashT > 0) ctx.filter = 'brightness(2.2)';
+            else if (u.decoy) ctx.filter = 'hue-rotate(155deg) saturate(1.4)';
+            ctx.drawImage(sim, fi * smeta.frameW, 0, smeta.frameW, smeta.frameH, -drawSz / 2, -drawSz + 6, drawSz, drawSz);
+            ctx.restore();
+          } else if (u.img) {
             const h = u.boss ? 124 : 84, w = h * (u.img.width / u.img.height);
             const bob = Math.sin(t * 5 + u.hopT) * 3;
             ctx.save();
