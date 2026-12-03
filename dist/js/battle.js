@@ -5,6 +5,7 @@
 import { $, esc, sfx, bgm, sleep, rand, pick, confirmBox } from './util.js';
 import { G, libImg, upper, small, standing, elemMult, bgCss, charByName } from './data.js';
 import { S, stats, save } from './state.js';
+import { skillVoice } from './voice.js';
 
 const n0 = n => Math.round(n).toLocaleString('ko-KR');
 const SPEED_MULT = { 1: 1, 2: 1.75, 3: 2.8 };
@@ -347,7 +348,7 @@ export function runBattle(opt) {
           <div class="ci-eye"><div class="ci-eyein">${art ? `<img src="${art}" style="${cutPos(cut, 210, 560, 66)}">` : ''}</div></div>
           <div class="ci-txt"><span class="ci-who"><span class="el el-${esc(a.elem)}">${esc(a.elem)}</span>${esc(a.name)}</span>
           <b class="${a.ult.name.length > 9 ? 'long' : ''}">${esc(a.ult.name)}</b></div>`;
-        sfx('skill');
+        sfx('skill'); skillVoice(a.c);
         await sleep(speed === 2 ? 420 : 620);
         ci.classList.add('off');
         await sleep(140);
