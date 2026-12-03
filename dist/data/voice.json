@@ -1,0 +1,15 @@
+{
+ "_설명": "사원 대사 음성. 키는 사원 id, 값은 game.json의 대사 자리와 같은 모양으로 파일 이름을 적어요. 대사 글이 같은 자리에 있으면 그 파일을 틀어요.",
+ "5zvh4iqz": {
+  "dir": "data/audio/voice/clay/",
+  "intro": "clay_01_intro.mp3",
+  "lines": ["clay_02_lobby_01.mp3", "clay_03_lobby_02.mp3", "clay_04_lobby_03.mp3", "clay_05_lobby_04.mp3", "clay_06_lobby_05.mp3"],
+  "affLines": { "4": ["clay_07_aff_04.mp3"], "7": ["clay_08_aff_07.mp3"] },
+  "head": ["clay_09_touch_head_01.mp3", "clay_10_touch_head_02.mp3"],
+  "body": ["clay_11_touch_body_01.mp3", "clay_12_touch_body_02.mp3"],
+  "chest": [["clay_13_touch_special_1a.mp3", "clay_14_touch_special_1b.mp3"], ["clay_15_touch_special_2a.mp3", "clay_16_touch_special_2b.mp3"], ["clay_17_touch_special_3a.mp3", "clay_18_touch_special_3b_breath.mp3"]],
+  "lvLines": ["clay_19_levelup_01.mp3", "clay_20_levelup_02.mp3"],
+  "dupLines": ["clay_21_dup_01.mp3"],
+  "skill": "clay_22_skill_01.mp3"
+ }
+}

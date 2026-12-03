@@ -8,6 +8,7 @@ import {
   MAX_LIMIT, MAX_WLV, MAX_AFF, MAX_DUP, resetSave, exportSave, importSave, addChar,
 } from './state.js';
 import { playStory, playLines, parseScript } from './story.js';
+import { voice, hasVoice } from './voice.js';
 import { runBattle } from './battle.js';
 import { banners, pull, pullShow, COST1, COST10, rates, poolOf } from './gacha.js';
 
@@ -137,7 +138,11 @@ const SCREENS = {
     const say = (who, text) => {
       clearTimeout(bt);
       $('#bub').innerHTML = `<div class="bubble"><b>${esc(who)}</b>${esc(fill(text, S))}</div>`;
-      bt = setTimeout(() => { const x = $('#bub'); if (x) x.innerHTML = ''; }, 5200);
+      const hide = () => { const x = $('#bub'); if (x) x.innerHTML = ''; };
+      bt = setTimeout(hide, 5200);
+      // 음성이 있으면 같이 틀고, 말이 길면 말풍선도 끝날 때까지 남겨요
+      const a = voice(c, text);
+      if (a) a.addEventListener('loadedmetadata', () => { if (a.duration > 4.4) { clearTimeout(bt); bt = setTimeout(hide, a.duration * 1000 + 800); } });
     };
     bind({
       touch(part, target, event) {
@@ -245,7 +250,7 @@ const SCREENS = {
       },
       lines: () => {
         const aff = o?.aff || 0;
-        const sec = (title, arr, open) => arr?.length ? `<div class="card ${open ? '' : 'lock'}"><b>${esc(title)}</b>${open ? arr.map(l => `<p class="lines" style="margin:6px 0;font-size:14px;line-height:1.6">「${esc(fill(l, S))}」</p>`).join('') : '<p class="muted">🔒 잠겨 있어요</p>'}</div>` : '';
+        const sec = (title, arr, open) => arr?.length ? `<div class="card ${open ? '' : 'lock'}"><b>${esc(title)}</b>${open ? arr.map(l => hasVoice(c, l) ? `<p class="lines vo" data-act="vo" data-v="${esc(l)}" style="margin:6px 0;font-size:14px;line-height:1.6;cursor:pointer">🔊 「${esc(fill(l, S))}」</p>` : `<p class="lines" style="margin:6px 0;font-size:14px;line-height:1.6">「${esc(fill(l, S))}」</p>`).join('') : '<p class="muted">🔒 잠겨 있어요</p>'}</div>` : '';
         return sec('인사', [c.intro].filter(Boolean), true) + sec('일상', c.lines, !!o)
           + Object.keys(c.affLines || {}).map(k => sec(`호감도 ${k}`, c.affLines[k], aff >= +k)).join('')
           + sec('터치 · 머리', c.touch?.head, !!o) + sec('터치 · 몸', c.touch?.body, !!o) + sec('터치 · 특수', (c.touch?.chest || []).flat(), !!o && aff >= 1)
@@ -276,7 +281,7 @@ const SCREENS = {
         else { if (S.squad.length >= 4) { toast('편성은 4명까지예요'); return; } S.squad.push(c.id); }
         save(); refresh();
       },
-      lv() { if (lvUp()) { sfx('up'); save(); toast(fill(pick(c.lvLines || ['좋아요!']), S)); refresh(); } else toast('재료가 부족해요'); },
+      lv() { if (lvUp()) { sfx('up'); save(); const l = pick(c.lvLines || ['좋아요!']); voice(c, l); toast(fill(l, S)); refresh(); } else toast('재료가 부족해요'); },
       lvmax() { let n = 0; while (lvUp()) n++; save(); if (n) { sfx('up'); toast(`레벨 +${n}`); refresh(); } else toast('재료가 부족해요'); },
       async limit() {
         const mc = limitCost(o); if (!canPay(mc)) { toast('재료가 부족해요'); return; }
@@ -287,6 +292,7 @@ const SCREENS = {
       },
       w() { const wc = wCost(o); if (!pay(wc)) { toast('재료가 부족해요'); return; } o.wlv++; save(); sfx('up'); refresh(); },
       view(v) { if (v) viewImg(img(v)); },
+      vo(v) { voice(c, v); },
     });
   },
 
@@ -527,6 +533,7 @@ const SCREENS = {
         <div class="sw"><span>소리</span><button class="btn sub sm" data-act="mute">${st.muted ? '꺼짐' : '켜짐'}</button></div>
         <div class="sw"><span>배경음</span><span class="vol"><input type="range" min="0" max="100" step="5" id="volBgm" value="${Math.round((st.bgm ?? .5) * 100)}"><b id="volBgmN">${Math.round((st.bgm ?? .5) * 100)}</b></span></div>
         <div class="sw"><span>효과음</span><span class="vol"><input type="range" min="0" max="100" step="5" id="volSfx" value="${Math.round((st.sfx ?? .6) * 100)}"><b id="volSfxN">${Math.round((st.sfx ?? .6) * 100)}</b></span></div>
+        <div class="sw"><span>음성</span><span class="vol"><input type="range" min="0" max="100" step="5" id="volVoice" value="${Math.round((st.voice ?? .8) * 100)}"><b id="volVoiceN">${Math.round((st.voice ?? .8) * 100)}</b></span></div>
         <div class="sw"><span>글자 속도</span><button class="btn sub sm" data-act="text">${st.text >= 50 ? '빠름' : st.text >= 28 ? '보통' : '느림'}</button></div>
         <div class="sw"><span>스토리 자동 넘김</span><button class="btn sub sm" data-act="autoText">${st.autoText ? '켜짐' : '꺼짐'}</button></div>
         <div class="sw"><span>빠른 파견 (시험용)</span><button class="btn sub sm" data-act="fast">${st.fastDispatch ? '켜짐' : '꺼짐'}</button></div>
@@ -536,7 +543,7 @@ const SCREENS = {
         <input type="file" id="sf" accept=".json,.txt" hidden></div>
       <p class="muted" style="text-align:center">${esc(G.meta.title || '')} · Usual Saviors Web</p></div>`;
     // 볼륨: 끌면 바로 바뀌고, 손을 떼면 저장해요 (효과음은 손을 뗄 때 한 번 들려줘요)
-    for (const [id, k] of [['volBgm', 'bgm'], ['volSfx', 'sfx']]) {
+    for (const [id, k] of [['volBgm', 'bgm'], ['volSfx', 'sfx'], ['volVoice', 'voice']]) {
       const r = $('#' + id);
       r.oninput = () => { const v = +r.value / 100; st[k] = v; setVolume(k, v); $('#' + id + 'N').textContent = r.value; };
       r.onchange = () => { save(); if (k === 'sfx') sfx('ok'); };
@@ -767,6 +774,7 @@ async function firstRun() {
     S.mail.unshift({ id: 'welcome-char', from: '인사팀', title: `${first.name} 배정 안내`, body: `${first.name}이(가) ${playerName(S)}님의 첫 ${T('crew')}으로 배정됐어요.`, reward: null, got: true, read: false, at: Date.now() });
   }
   S.seenOpening = true; save();
+  if (first) voice(first, first.intro);
   if (first) await modal(`<h3>첫 ${esc(T('crew'))} 배정</h3>${standing(first) ? `<img src="${standing(first)}" style="width:100%;max-height:260px;object-fit:contain">` : ''}<p style="text-align:center"><b>${esc(first.name)}</b><br><span class="muted">${esc(fill(first.intro || '', S))}</span></p><p class="muted">우편함의 선물로 ${esc(T('gacha'))}도 해 보세요!</p>`);
 }
 

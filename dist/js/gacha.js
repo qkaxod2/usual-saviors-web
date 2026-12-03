@@ -2,6 +2,7 @@
 import { $, esc, sfx, bgm, sleep, toast, confirmBox, modal } from './util.js';
 import { G, T, charById, standing, upper, small, img, rarName, roleName, fill } from './data.js';
 import { S, save, addChar, count, give } from './state.js';
+import { voice, stopVoice } from './voice.js';
 
 export const COST1 = 160, COST10 = 1600;
 export const rates = () => { const s = G.prog?.settings || {}; return { ssr: s.ssr ?? 4, sr: s.sr ?? 18, pity: s.pity ?? 70 }; };
@@ -86,6 +87,7 @@ export async function pullShow(res) {
       <p class="muted" style="position:relative;margin:12px 24px 10px;text-align:center">${esc(r.kind === 'new' ? fill(r.c.intro || '', S) : r.kind === 'dup' ? fill((r.c.dupLines && r.c.dupLines[0]) || '중복 영입 · 잠재 해금', S) : `최대 중복 · ${T('core')} +2`)}</p>
       ${res.length > 1 ? '<button class="btn sub sm" id="rvSkip" style="position:relative">건너뛰기</button>' : ''}</div>`;
     sfx(r.c.rarity === 3 ? 'ssr' : 'card');
+    if (r.kind === 'new') voice(r.c, r.c.intro); else if (r.kind === 'dup' && r.c.dupLines?.[0]) voice(r.c, r.c.dupLines[0]); else stopVoice();
     await new Promise(ok => { $('#rv', ov).onclick = e => { if (e.target.id === 'rvSkip') skip = true; ok(); }; });
   }
   ov.innerHTML = `<div class="reveal" style="justify-content:center"><div class="results">${res.map(r => `<div class="cc fr${r.c.rarity}"><img src="${small(r.c) || ''}" alt="">
