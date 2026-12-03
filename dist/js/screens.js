@@ -145,23 +145,25 @@ const SCREENS = {
       const a = voice(c, text);
       if (a) a.addEventListener('loadedmetadata', () => { if (a.duration > 4.4) { clearTimeout(bt); bt = setTimeout(hide, a.duration * 1000 + 800); } });
     };
-    // 누른 자리에 0.2초쯤 퍼지는 표시. lv 0: 보통 터치, 1~3: 특수 터치 단계
-    const touchFx = (e, lv) => {
+    // 누른 자리에 0.2초쯤 퍼지는 작은 고리. sp: 특수 터치면 웜로즈 고리 + 반짝임 3개
+    const touchFx = (e, sp) => {
       const lb = $('.lobby'); if (!lb || !e || !e.detail) return;   // 키보드로 누른 건 자리가 없어서 건너뛰어요
       const r = lb.getBoundingClientRect(), k = lb.offsetWidth ? r.width / lb.offsetWidth : 1;
       const fx = document.createElement('i');
-      fx.className = 'tfx' + (lv ? ' t' + Math.min(3, lv) : '');
+      fx.className = 'tfx' + (sp ? ' sp' : '');
       fx.style.left = (e.clientX - r.left) / k + 'px'; fx.style.top = (e.clientY - r.top) / k + 'px';
-      fx.innerHTML = '<b></b>' + (lv ? '<s></s>'.repeat(2 + lv) : '');
-      lb.appendChild(fx); setTimeout(() => fx.remove(), 700);
+      fx.innerHTML = '<b></b>' + (sp ? '<s></s>'.repeat(3) : '');
+      lb.appendChild(fx); setTimeout(() => fx.remove(), 400);
     };
-    // 그림 출렁임: 그림(img)만 움직여서 터치 영역은 그대로예요. 누른 쪽 반대로 살짝 기울어요.
+    // 그림 리액션: 그림(img)만 살짝 움직여서 터치 영역은 그대로예요. 누른 쪽 반대로 기울어요.
     const bounce = (kind, e) => {
       const im = portrait; if (!im) return;
       const r = im.getBoundingClientRect();
       const side = e && e.detail && r.width ? Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - .5) * 2)) : 0;
       im.style.setProperty('--side', side.toFixed(2));
-      im.classList.remove('bn-pat', 'bn-poke', 'bn-b1', 'bn-b2', 'bn-b3'); void im.offsetWidth; im.classList.add('bn-' + kind);
+      const ALL = ['bn-pat', 'bn-poke', 'bn-b1', 'bn-b2', 'bn-b3'];
+      im.classList.remove(...ALL); void im.offsetWidth; im.classList.add('bn-' + kind);
+      im.addEventListener('animationend', () => im.classList.remove(...ALL), { once: true });
     };
     bind({
       touch(part, target, event) {
@@ -175,19 +177,20 @@ const SCREENS = {
         if (part === 'chest') {
           // 특수 터치: 누를 때마다 대사가 순서대로 나오고 1→2→3단계로 넘어가요 (30초 동안 안 누르면 처음부터).
           const now = Date.now(), st = (window.__chestT ||= {}), r = st[c.id] && now - st[c.id].t < 30000 ? st[c.id] : { n: 0, t: 0 };
-          if (now - r.t < 1200) { touchFx(event, 0); return; }   // 연타 방지: 대사 읽을 틈을 줘요 (누른 자리 표시만)
+          if (now - r.t < 1200) return;   // 연타 방지: 대사 읽을 틈을 줘요 (이때는 아무 반응 없이 넘겨요)
           r.t = now; st[c.id] = r;
           // 단계마다 그 단계 대사를 전부 한 번씩 보여 준 뒤 다음 단계로 넘어가요
           const tiers = c.touch.chest; let k = r.n++, tier = 0;
           while (tier < tiers.length - 1 && k >= tiers[tier].length) { k -= tiers[tier].length; tier++; }
           const line = tier === tiers.length - 1 ? tiers[tier][k % tiers[tier].length] : tiers[tier][k];
-          // 단계가 올라갈수록 출렁임·진동·터치 이펙트가 커져요. 음성과 같은 순간에 시작해요.
-          sfx('touch'); haptic('chest' + Math.min(3, tier + 1)); touchFx(event, tier + 1); bounce('b' + Math.min(3, tier + 1), event);
+          // 단계마다 리액션과 진동이 조금씩 달라져요. 음성과 같은 순간에 시작해요.
+          const lv = Math.min(3, tier + 1);
+          sfx('touch'); haptic('chest' + lv); touchFx(event, true); bounce('b' + lv, event);
           say(c.name, line);
           if (S.touch.n < 10) { S.touch.n++; addAff(c.id, 5); count('touch'); }
           save(); return;
         }
-        sfx('touch'); haptic(part === 'head' ? 'pat' : 'tap'); touchFx(event, 0); bounce(part === 'head' ? 'pat' : 'poke', event);
+        sfx('touch'); haptic(part === 'head' ? 'pat' : 'tap'); touchFx(event, false); bounce(part === 'head' ? 'pat' : 'poke', event);
         let pool = (part === 'head' ? c.touch?.head : c.touch?.body) || [];
         if (Math.random() < 0.45 || !pool.length) {
           pool = [...(c.lines || [])];

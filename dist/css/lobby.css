@@ -16,64 +16,47 @@
 .lobby .lfigure img{display:block;width:100%;height:100%;max-width:none;object-fit:fill;animation:none;pointer-events:none}
 .lobby .lfigure .hit{position:absolute;pointer-events:auto;cursor:pointer;touch-action:manipulation}
 .lobby .lfigure .hit.chest{z-index:2}
-/* ---------- 터치 출렁임: 그림만 움직여요 (발밑 기준 스쿼시·스트레치, --side: 누른 쪽 -1~1) ---------- */
+/* ---------- 터치 리액션: 정적 일러스트라 그림(img)만 아주 작게 움직여요 (발밑 기준, --side: 누른 쪽 -1~1) ---------- */
 .lobby .lfigure img{transform-origin:50% 100%;--side:0}
-.lobby .lfigure img.bn-pat{animation:bn-pat .42s cubic-bezier(.3,.7,.4,1)}
-.lobby .lfigure img.bn-poke{animation:bn-poke .46s cubic-bezier(.3,.7,.4,1)}
-.lobby .lfigure img.bn-b1{animation:bn-b1 .62s cubic-bezier(.25,.8,.35,1)}
-.lobby .lfigure img.bn-b2{animation:bn-b2 .82s cubic-bezier(.25,.8,.35,1)}
-.lobby .lfigure img.bn-b3{animation:bn-b3 1.05s cubic-bezier(.25,.8,.35,1)}
-/* 머리: 꾹 눌렸다가 톡 올라와요 */
-@keyframes bn-pat{0%{transform:none}28%{transform:translateY(4px) scale(1.018,.978)}60%{transform:translateY(-2px) scale(.994,1.008)}82%{transform:scale(1.003,.997)}100%{transform:none}}
-/* 몸: 누른 반대쪽으로 살짝 밀렸다 돌아와요 */
-@keyframes bn-poke{0%{transform:none}25%{transform:translateX(calc(var(--side)*-6px)) rotate(calc(var(--side)*-1.4deg)) scale(1.012,.988)}58%{transform:translateX(calc(var(--side)*2px)) rotate(calc(var(--side)*.6deg)) scale(.996,1.006)}100%{transform:none}}
-/* 특수 1단계: 움찔 눌렸다가 말랑하게 한 번 튀어요 */
-@keyframes bn-b1{0%{transform:none}
-  14%{transform:translateY(5px) scale(1.03,.955) rotate(calc(var(--side)*-1deg))}
-  38%{transform:translateY(-9px) scale(.978,1.03) rotate(calc(var(--side)*.8deg))}
-  62%{transform:translateY(1px) scale(1.01,.99)}
-  82%{transform:translateY(-2px) scale(.997,1.004)}
-  100%{transform:none}}
-/* 특수 2단계: 더 깊게 눌렸다가 크게 튀고, 두 번 출렁여요 */
-@keyframes bn-b2{0%{transform:none}
-  11%{transform:translateY(7px) scale(1.05,.93) rotate(calc(var(--side)*-1.6deg))}
-  30%{transform:translateY(-15px) scale(.965,1.05) rotate(calc(var(--side)*1.6deg))}
-  48%{transform:translateY(3px) scale(1.028,.97) translateX(calc(var(--side)*-4px)) rotate(calc(var(--side)*-1deg))}
-  64%{transform:translateY(-6px) scale(.985,1.018) rotate(calc(var(--side)*.6deg))}
-  80%{transform:translateY(1px) scale(1.006,.995)}
-  100%{transform:none}}
-/* 특수 3단계: 크게 휘청이며 젤리처럼 여러 번 출렁여요 */
+.lobby .lfigure img.bn-pat{animation:bn-pat .32s ease-out}
+.lobby .lfigure img.bn-poke{animation:bn-poke .3s ease-out}
+.lobby .lfigure img.bn-b1{animation:bn-b1 .35s ease-out}
+.lobby .lfigure img.bn-b2{animation:bn-b2 .42s ease-out}
+.lobby .lfigure img.bn-b3{animation:bn-b3 .55s ease-out}
+/* 머리: 부드럽게 살짝 눌렸다 복귀 */
+@keyframes bn-pat{0%,100%{transform:none}40%{transform:translateY(2px) scale(1.004,.994)}}
+/* 몸: 누른 반대쪽으로 가볍게 움찔 */
+@keyframes bn-poke{0%,100%{transform:none}35%{transform:translateX(calc(var(--side)*-3px)) rotate(calc(var(--side)*-.6deg))}}
+/* 특수 1단계: 짧은 움찔 */
+@keyframes bn-b1{0%,100%{transform:none}35%{transform:translateY(2px) rotate(calc(var(--side)*-.8deg))}}
+/* 특수 2단계: 살짝 움츠리며 좌우로 짧게 두 번 떨려요 */
+@keyframes bn-b2{0%,100%{transform:none}
+  15%{transform:scale(.992) translateX(-2.5px)}
+  35%{transform:scale(.992) translateX(2.5px)}
+  55%{transform:scale(.992) translateX(-2.5px)}
+  75%{transform:scale(.992) translateX(2.5px)}}
+/* 특수 3단계: 움츠리며 미세하게 떨다가 한숨 쉬듯 천천히 원위치 (기울기는 끝까지 누른 쪽 반대) */
 @keyframes bn-b3{0%{transform:none}
-  8%{transform:translateY(9px) scale(1.07,.9) rotate(calc(var(--side)*-2deg))}
-  22%{transform:translateY(-22px) scale(.95,1.07) rotate(calc(var(--side)*2.4deg)) translateX(calc(var(--side)*4px))}
-  36%{transform:translateY(5px) scale(1.045,.95) rotate(-1.8deg) translateX(-7px)}
-  50%{transform:translateY(-10px) scale(.972,1.035) rotate(1.4deg) translateX(6px)}
-  63%{transform:translateY(2px) scale(1.018,.982) rotate(-.7deg) translateX(-3px)}
-  76%{transform:translateY(-3px) scale(.993,1.008) rotate(.3deg)}
-  88%{transform:scale(1.003,.997)}
+  12%{transform:scale(.988) translateX(calc(var(--side)*-2px)) rotate(calc(var(--side)*-.6deg))}
+  22%{transform:scale(.988) translateX(calc(var(--side)*-2px + 2px)) rotate(calc(var(--side)*-.6deg))}
+  32%{transform:scale(.988) translateX(calc(var(--side)*-2px - 2px)) rotate(calc(var(--side)*-.6deg))}
+  62%{transform:scale(1.003) rotate(calc(var(--side)*-.2deg))}
   100%{transform:none}}
 
-/* ---------- 누른 자리 표시: 0.2초 안에 퍼지고 사라지는 고리 ---------- */
+/* ---------- 누른 자리 표시: 작은 반투명 빛 고리 하나 ---------- */
 .lobby .tfx{position:absolute;z-index:4;width:0;height:0;pointer-events:none}
-.lobby .tfx b{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;
-  border:2px solid rgba(255,248,230,.95);box-shadow:0 0 10px rgba(255,214,140,.8),inset 0 0 8px rgba(255,236,200,.6);
-  animation:tfx-ring .26s cubic-bezier(.2,.8,.3,1) forwards}
-.lobby .tfx b::after{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:50%;
-  background:radial-gradient(circle,#fff 0,rgba(255,230,180,.8) 45%,transparent 70%);animation:tfx-dot .2s ease-out forwards}
-@keyframes tfx-ring{0%{transform:scale(.25);opacity:1}70%{opacity:.9}100%{transform:scale(1);opacity:0}}
-@keyframes tfx-dot{0%{transform:scale(1.4);opacity:1}100%{transform:scale(.4);opacity:0}}
-/* 특수 터치는 분홍빛, 단계가 오를수록 고리가 커지고 작은 하트 조각이 튀어요 */
-.lobby .tfx.t1 b,.lobby .tfx.t2 b,.lobby .tfx.t3 b{border-color:rgba(255,226,236,.98);box-shadow:0 0 12px rgba(255,130,170,.85),inset 0 0 8px rgba(255,190,210,.7)}
-.lobby .tfx.t2 b{left:-28px;top:-28px;width:56px;height:56px;animation-duration:.3s}
-.lobby .tfx.t3 b{left:-34px;top:-34px;width:68px;height:68px;border-width:3px;animation-duration:.34s}
-.lobby .tfx s{position:absolute;left:-4px;top:-4px;width:8px;height:8px;background:#ff9ab8;
-  clip-path:path('M4 7.5L1 4.6A1.8 1.8 0 0 1 4 2a1.8 1.8 0 0 1 3 2.6Z');opacity:0;animation:tfx-pop .42s cubic-bezier(.2,.8,.3,1) forwards}
-.lobby .tfx s:nth-of-type(1){--dx:-20px;--dy:-24px}
-.lobby .tfx s:nth-of-type(2){--dx:22px;--dy:-20px}
-.lobby .tfx s:nth-of-type(3){--dx:-2px;--dy:-32px}
-.lobby .tfx s:nth-of-type(4){--dx:-28px;--dy:-6px}
-.lobby .tfx s:nth-of-type(5){--dx:28px;--dy:-4px}
-@keyframes tfx-pop{0%{opacity:1;transform:translate(0,0) scale(.6)}60%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.15)}}
+.lobby .tfx b{position:absolute;left:-15px;top:-15px;width:30px;height:30px;border-radius:50%;
+  border:1.5px solid rgba(255,250,240,.85);box-shadow:0 0 8px rgba(255,240,215,.55);
+  animation:tfx-ring .24s ease-out forwards}
+@keyframes tfx-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1);opacity:0}}
+/* 특수 터치: 조금 큰 웜로즈·골드 고리와 작은 반짝임 몇 개 */
+.lobby .tfx.sp b{left:-17px;top:-17px;width:34px;height:34px;border-color:rgba(255,228,214,.9);box-shadow:0 0 9px rgba(240,170,150,.55),0 0 3px rgba(255,214,150,.6)}
+.lobby .tfx s{position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#fff3dc;
+  box-shadow:0 0 4px rgba(255,214,150,.9);opacity:0;animation:tfx-spark .26s ease-out forwards}
+.lobby .tfx s:nth-of-type(1){--dx:-13px;--dy:-12px}
+.lobby .tfx s:nth-of-type(2){--dx:14px;--dy:-9px}
+.lobby .tfx s:nth-of-type(3){--dx:1px;--dy:-17px}
+@keyframes tfx-spark{0%{opacity:.95;transform:translate(0,0) scale(.6)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1)}}
 @media(prefers-reduced-motion:reduce){.lobby .lfigure,.lobby .lfigure img[class*="bn-"]{animation:none}.lobby .tfx s{display:none}}
 
 
