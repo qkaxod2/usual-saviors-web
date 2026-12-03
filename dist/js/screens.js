@@ -9,6 +9,7 @@ import {
 } from './state.js';
 import { playStory, playLines, parseScript } from './story.js';
 import { voice, hasVoice } from './voice.js';
+import { haptic } from './haptic.js';
 import { runBattle } from './battle.js';
 import { banners, pull, pullShow, COST1, COST10, rates, poolOf } from './gacha.js';
 
@@ -144,6 +145,24 @@ const SCREENS = {
       const a = voice(c, text);
       if (a) a.addEventListener('loadedmetadata', () => { if (a.duration > 4.4) { clearTimeout(bt); bt = setTimeout(hide, a.duration * 1000 + 800); } });
     };
+    // 누른 자리에 0.2초쯤 퍼지는 표시. lv 0: 보통 터치, 1~3: 특수 터치 단계
+    const touchFx = (e, lv) => {
+      const lb = $('.lobby'); if (!lb || !e || !e.detail) return;   // 키보드로 누른 건 자리가 없어서 건너뛰어요
+      const r = lb.getBoundingClientRect(), k = lb.offsetWidth ? r.width / lb.offsetWidth : 1;
+      const fx = document.createElement('i');
+      fx.className = 'tfx' + (lv ? ' t' + Math.min(3, lv) : '');
+      fx.style.left = (e.clientX - r.left) / k + 'px'; fx.style.top = (e.clientY - r.top) / k + 'px';
+      fx.innerHTML = '<b></b>' + (lv ? '<s></s>'.repeat(2 + lv) : '');
+      lb.appendChild(fx); setTimeout(() => fx.remove(), 700);
+    };
+    // 그림 출렁임: 그림(img)만 움직여서 터치 영역은 그대로예요. 누른 쪽 반대로 살짝 기울어요.
+    const bounce = (kind, e) => {
+      const im = portrait; if (!im) return;
+      const r = im.getBoundingClientRect();
+      const side = e && e.detail && r.width ? Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - .5) * 2)) : 0;
+      im.style.setProperty('--side', side.toFixed(2));
+      im.classList.remove('bn-pat', 'bn-poke', 'bn-b1', 'bn-b2', 'bn-b3'); void im.offsetWidth; im.classList.add('bn-' + kind);
+    };
     bind({
       touch(part, target, event) {
         if (!c) return;
@@ -152,22 +171,23 @@ const SCREENS = {
           const x = Math.floor((event.clientX-r.left)/r.width*alpha.width), y = Math.floor((event.clientY-r.top)/r.height*alpha.height);
           if (x < 0 || y < 0 || x >= alpha.width || y >= alpha.height || alpha.data[(y*alpha.width+x)*4+3] < 32) return;
         }
-        sfx('touch');
         const o = S.owned[c.id];
         if (part === 'chest') {
-          // 특수 터치: 누를 때마다 대사가 순서대로 나오고 1→2→3단계로 넘어가요 (30초 동안 안 누르면 처음부터). 연출은 놀라는 흔들림만.
+          // 특수 터치: 누를 때마다 대사가 순서대로 나오고 1→2→3단계로 넘어가요 (30초 동안 안 누르면 처음부터).
           const now = Date.now(), st = (window.__chestT ||= {}), r = st[c.id] && now - st[c.id].t < 30000 ? st[c.id] : { n: 0, t: 0 };
-          if (now - r.t < 1200) return;   // 연타 방지: 대사 읽을 틈을 줘요
+          if (now - r.t < 1200) { touchFx(event, 0); return; }   // 연타 방지: 대사 읽을 틈을 줘요 (누른 자리 표시만)
           r.t = now; st[c.id] = r;
           // 단계마다 그 단계 대사를 전부 한 번씩 보여 준 뒤 다음 단계로 넘어가요
           const tiers = c.touch.chest; let k = r.n++, tier = 0;
           while (tier < tiers.length - 1 && k >= tiers[tier].length) { k -= tiers[tier].length; tier++; }
           const line = tier === tiers.length - 1 ? tiers[tier][k % tiers[tier].length] : tiers[tier][k];
-          const im = $('.lobby .lfigure'); if (im) { im.classList.remove('flinch'); void im.offsetWidth; im.classList.add('flinch'); }
+          // 단계가 올라갈수록 출렁임·진동·터치 이펙트가 커져요. 음성과 같은 순간에 시작해요.
+          sfx('touch'); haptic('chest' + Math.min(3, tier + 1)); touchFx(event, tier + 1); bounce('b' + Math.min(3, tier + 1), event);
           say(c.name, line);
           if (S.touch.n < 10) { S.touch.n++; addAff(c.id, 5); count('touch'); }
           save(); return;
         }
+        sfx('touch'); haptic(part === 'head' ? 'pat' : 'tap'); touchFx(event, 0); bounce(part === 'head' ? 'pat' : 'poke', event);
         let pool = (part === 'head' ? c.touch?.head : c.touch?.body) || [];
         if (Math.random() < 0.45 || !pool.length) {
           pool = [...(c.lines || [])];
@@ -534,6 +554,7 @@ const SCREENS = {
         <div class="sw"><span>배경음</span><span class="vol"><input type="range" min="0" max="100" step="5" id="volBgm" value="${Math.round((st.bgm ?? .5) * 100)}"><b id="volBgmN">${Math.round((st.bgm ?? .5) * 100)}</b></span></div>
         <div class="sw"><span>효과음</span><span class="vol"><input type="range" min="0" max="100" step="5" id="volSfx" value="${Math.round((st.sfx ?? .6) * 100)}"><b id="volSfxN">${Math.round((st.sfx ?? .6) * 100)}</b></span></div>
         <div class="sw"><span>음성</span><span class="vol"><input type="range" min="0" max="100" step="5" id="volVoice" value="${Math.round((st.voice ?? .8) * 100)}"><b id="volVoiceN">${Math.round((st.voice ?? .8) * 100)}</b></span></div>
+        <div class="sw"><span>진동</span><button class="btn sub sm" data-act="haptic">${st.haptic === false ? '꺼짐' : '켜짐'}</button></div>
         <div class="sw"><span>글자 속도</span><button class="btn sub sm" data-act="text">${st.text >= 50 ? '빠름' : st.text >= 28 ? '보통' : '느림'}</button></div>
         <div class="sw"><span>스토리 자동 넘김</span><button class="btn sub sm" data-act="autoText">${st.autoText ? '켜짐' : '꺼짐'}</button></div>
         <div class="sw"><span>빠른 파견 (시험용)</span><button class="btn sub sm" data-act="fast">${st.fastDispatch ? '켜짐' : '꺼짐'}</button></div>
@@ -553,6 +574,7 @@ const SCREENS = {
       mute() { st.muted = !st.muted; setMuted(st.muted); save(); refresh(); },
       text() { st.text = st.text >= 50 ? 14 : st.text >= 28 ? 52 : 28; save(); refresh(); },
       autoText() { st.autoText = !st.autoText; save(); refresh(); },
+      haptic() { st.haptic = st.haptic === false; save(); if (st.haptic) haptic('chest2'); refresh(); },
       fast() { st.fastDispatch = !st.fastDispatch; save(); refresh(); },
       exp() {
         const blob = new Blob([exportSave()], { type: 'application/json' });
