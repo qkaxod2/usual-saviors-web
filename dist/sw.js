@@ -13,7 +13,10 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const res = await fetch(req);
+      // 코드·데이터(html·js·css·json)는 브라우저 캐시를 그냥 쓰지 말고 서버에 바뀌었는지 물어봐요.
+      // 안 그러면 배포 직후 10분 동안 예전 코드가 나와서 새 기능이 안 보여요.
+      const code = req.mode === 'navigate' || /\.(html|js|css|json|webmanifest)$/.test(new URL(req.url).pathname);
+      const res = await fetch(req, code ? { cache: 'no-cache' } : undefined);
       if (res.ok) cache.put(req, res.clone());
       return res;
     } catch (err) {
