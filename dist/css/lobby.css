@@ -11,14 +11,53 @@
 @keyframes drift{to{transform:translate(-2%,-1%) scale(1.03)}}
 .lobby .lch{position:absolute;bottom:0;display:flex;justify-content:center;align-items:flex-end;pointer-events:none}
 @keyframes breath{50%{transform:scale(1.008) translateY(-2px)}}
-@keyframes flinch{0%{transform:none}20%{transform:translateY(4px) scale(.985) rotate(-1.2deg)}45%{transform:translateX(-5px) rotate(1deg)}70%{transform:translateX(3px)}100%{transform:none}}
 /* 그림과 터치 영역은 같은 비율의 틀 하나를 함께 써요 (숨쉬기 애니메이션 포함) */
 .lobby .lfigure{position:relative;flex:none;visibility:visible;animation:breath 5s ease-in-out infinite;transform-origin:50% 100%}
 .lobby .lfigure img{display:block;width:100%;height:100%;max-width:none;object-fit:fill;animation:none;pointer-events:none}
 .lobby .lfigure .hit{position:absolute;pointer-events:auto;cursor:pointer;touch-action:manipulation}
 .lobby .lfigure .hit.chest{z-index:2}
-.lobby .lfigure.flinch{animation:flinch .45s ease-out,breath 5s ease-in-out .45s infinite}
-@media(prefers-reduced-motion:reduce){.lobby .lfigure,.lobby .lfigure.flinch{animation:none}}
+/* ---------- 터치 리액션: 정적 일러스트라 그림(img)만 아주 작게 움직여요 (발밑 기준, --side: 누른 쪽 -1~1) ---------- */
+.lobby .lfigure img{transform-origin:50% 100%;--side:0}
+.lobby .lfigure img.bn-pat{animation:bn-pat .32s ease-out}
+.lobby .lfigure img.bn-poke{animation:bn-poke .3s ease-out}
+.lobby .lfigure img.bn-b1{animation:bn-b1 .35s ease-out}
+.lobby .lfigure img.bn-b2{animation:bn-b2 .42s ease-out}
+.lobby .lfigure img.bn-b3{animation:bn-b3 .55s ease-out}
+/* 머리: 부드럽게 살짝 눌렸다 복귀 */
+@keyframes bn-pat{0%,100%{transform:none}40%{transform:translateY(2px) scale(1.004,.994)}}
+/* 몸: 누른 반대쪽으로 가볍게 움찔 */
+@keyframes bn-poke{0%,100%{transform:none}35%{transform:translateX(calc(var(--side)*-3px)) rotate(calc(var(--side)*-.6deg))}}
+/* 특수 1단계: 짧은 움찔 */
+@keyframes bn-b1{0%,100%{transform:none}35%{transform:translateY(2px) rotate(calc(var(--side)*-.8deg))}}
+/* 특수 2단계: 살짝 움츠리며 좌우로 짧게 두 번 떨려요 */
+@keyframes bn-b2{0%,100%{transform:none}
+  15%{transform:scale(.992) translateX(-2.5px)}
+  35%{transform:scale(.992) translateX(2.5px)}
+  55%{transform:scale(.992) translateX(-2.5px)}
+  75%{transform:scale(.992) translateX(2.5px)}}
+/* 특수 3단계: 움츠리며 미세하게 떨다가 한숨 쉬듯 천천히 원위치 (기울기는 끝까지 누른 쪽 반대) */
+@keyframes bn-b3{0%{transform:none}
+  12%{transform:scale(.988) translateX(calc(var(--side)*-2px)) rotate(calc(var(--side)*-.6deg))}
+  22%{transform:scale(.988) translateX(calc(var(--side)*-2px + 2px)) rotate(calc(var(--side)*-.6deg))}
+  32%{transform:scale(.988) translateX(calc(var(--side)*-2px - 2px)) rotate(calc(var(--side)*-.6deg))}
+  62%{transform:scale(1.003) rotate(calc(var(--side)*-.2deg))}
+  100%{transform:none}}
+
+/* ---------- 누른 자리 표시: 작은 반투명 빛 고리 하나 ---------- */
+.lobby .tfx{position:absolute;z-index:4;width:0;height:0;pointer-events:none}
+.lobby .tfx b{position:absolute;left:-15px;top:-15px;width:30px;height:30px;border-radius:50%;
+  border:1.5px solid rgba(255,250,240,.85);box-shadow:0 0 8px rgba(255,240,215,.55);
+  animation:tfx-ring .24s ease-out forwards}
+@keyframes tfx-ring{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1);opacity:0}}
+/* 특수 터치: 조금 큰 웜로즈·골드 고리와 작은 반짝임 몇 개 */
+.lobby .tfx.sp b{left:-17px;top:-17px;width:34px;height:34px;border-color:rgba(255,228,214,.9);box-shadow:0 0 9px rgba(240,170,150,.55),0 0 3px rgba(255,214,150,.6)}
+.lobby .tfx s{position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#fff3dc;
+  box-shadow:0 0 4px rgba(255,214,150,.9);opacity:0;animation:tfx-spark .26s ease-out forwards}
+.lobby .tfx s:nth-of-type(1){--dx:-13px;--dy:-12px}
+.lobby .tfx s:nth-of-type(2){--dx:14px;--dy:-9px}
+.lobby .tfx s:nth-of-type(3){--dx:1px;--dy:-17px}
+@keyframes tfx-spark{0%{opacity:.95;transform:translate(0,0) scale(.6)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1)}}
+@media(prefers-reduced-motion:reduce){.lobby .lfigure,.lobby .lfigure img[class*="bn-"]{animation:none}.lobby .tfx s{display:none}}
 
 
 /* 배경: 천천히 흐르는 사진 + 오른쪽 종이 패널 + 아래쪽 그림자 */
