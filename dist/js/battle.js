@@ -495,6 +495,23 @@ export function runBattle(opt) {
       return Math.abs(d.x - u.x) < u.range + (d.boss ? 34 : 10) && Math.abs(d.y - u.y) < 36;
     }
 
+    // 근접 공격이 끝나면 가끔(35%) 대상 반대쪽으로 한 걸음 물러나며 위아래 자리를 바꿔요.
+    // 제자리에 박혀 때리는 느낌을 줄이고, 전장이 한쪽에 뭉치지 않게 해요. 보스와 원거리는 빼요.
+    function planRepo(u) {
+      if (ranged(u) || u.boss || Math.random() >= 0.35) return;
+      const W = FIELD.x1 - FIELD.x0, edge = W * 0.04;
+      const back = -u.face, nx = u.x + back * W * rand(0.06, 0.10);
+      if (nx < FIELD.x0 + edge || nx > FIELD.x1 - edge) {
+        // 벽을 등지고 있으면 뒤로 빼지 않고 위아래로 옆걸음해요 (넓은 쪽으로)
+        const mid = (FIELD.y0 + FIELD.y1) / 2;
+        u.repoX = u.x; u.repoY = u.y + (u.y > mid ? -1 : 1) * rand(40, 50);
+      } else {
+        u.repoX = nx; u.repoY = u.y + rand(-40, 40);
+      }
+      u.repoY = Math.max(FIELD.y0, Math.min(FIELD.y1, u.repoY));
+      u.repoT = 0.42;
+    }
+
     // 이동: 목표 지점으로 걷고, 돌진·넉백을 물리로 처리하고, 서로 겹치지 않게 밀어내요
     function moveUnits(dt) {
       const L = [...alive(A), ...alive(E)];
@@ -503,7 +520,20 @@ export function runBattle(opt) {
         // 돌진 · 넉백 속도
         if (u.dashV) { u.x += u.dashV * dt; u.dashV *= Math.pow(0.002, dt); if (Math.abs(u.dashV) < 8) u.dashV = 0; }
         if (u.kbV) { u.x += u.kbV * dt; u.kbV *= Math.pow(0.004, dt); if (Math.abs(u.kbV) < 8) u.kbV = 0; }
+        if (u.state === 'hit' || u.broken) u.repoT = 0;   // 맞거나 브레이크되면 재배치는 취소
         if (u.broken || u.state === 'skill' || u.state === 'hit' || u.state === 'attack') continue;
+        // 재배치 중에는 목표를 쫓지 않고 정해 둔 자리로만 걸어요 (대상은 계속 바라봐요)
+        if (u.repoT > 0) {
+          u.repoT -= dt;
+          const rx = u.repoX - u.x, ry = u.repoY - u.y, rd = Math.hypot(rx, ry);
+          if (rd > 4 && u.repoT > 0) {
+            const sp = MOVE_SPD * Math.min(1.35, Math.max(0.75, (u.spd || 100) / 100)) * 1.1;
+            const k = Math.min(1, sp * dt / rd);
+            u.x += rx * k; u.y += ry * k; u.state = 'walk';
+            continue;
+          }
+          u.repoT = 0; if (u.state === 'walk') u.state = 'idle';
+        }
         u.retT -= dt;
         if (!u.tgt || u.tgt.hp <= 0 || u.retT <= 0) {
           u.tgt = pickTarget(u); u.retT = rand(1.4, 2.6);
@@ -536,6 +566,10 @@ export function runBattle(opt) {
           // 돌아 들어갈 때는 대상과 부딪히지 않게 위아래로 비켜 지나가요
           if (Math.sign(u.x - d.x) !== side && Math.abs(u.x - d.x) < gap + 20) ty = d.y + (u.y <= d.y ? -48 : 48);
         }
+        // 걸어갈 목표 지점은 전장 끝 6% 안쪽으로 잡아서 구석에 몰리지 않게 해요.
+        // 대상이 이미 구석에 있으면 대상 위치까지는 갈 수 있게 열어 둬요 (못 때리는 일이 없게)
+        const padX = (FIELD.x1 - FIELD.x0) * 0.06;
+        tx = Math.max(Math.min(FIELD.x0 + padX, d.x), Math.min(Math.max(FIELD.x1 - padX, d.x), tx));
         const dx = tx - u.x, dy = ty - u.y, dist = Math.hypot(dx, dy);
         const sp = MOVE_SPD * (u.boss ? 0.55 : 1) * Math.min(1.35, Math.max(0.75, (u.spd || 100) / 100));
         if (dist > 5) {
@@ -641,7 +675,7 @@ export function runBattle(opt) {
         for (const u of [...alive(A), ...alive(E)]) {
           u.hopT += dt;
           if (u.flashT > 0) u.flashT = Math.max(0, u.flashT - dt);
-          if (u.stT > 0) { u.stT = Math.max(0, u.stT - dt); if (u.stT === 0) u.state = 'idle'; }
+          if (u.stT > 0) { u.stT = Math.max(0, u.stT - dt); if (u.stT === 0) { if (u.state === 'attack') planRepo(u); u.state = 'idle'; } }
           u.kbX *= Math.pow(0.02, dt);
           u.lungeX *= Math.pow(0.008, dt);
           u.lungeY *= Math.pow(0.008, dt);
@@ -662,7 +696,7 @@ export function runBattle(opt) {
           }
           if (u.broken) continue;
           u.cd -= dt;
-          if (u.cd <= 0) {
+          if (u.cd <= 0 && !(u.repoT > 0)) {
             const d = u.tgt && u.tgt.hp > 0 ? u.tgt : pickTarget(u);
             if (d && inReach(u, d)) performAttack(u, d);
           }
