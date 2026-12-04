@@ -38,7 +38,7 @@ export function newSave() {
     daily: { date: '', cnt: {}, got: {} }, pass: { month: '', xp: 0, got: [] },
     farm: { date: '', n: {} }, farmTier: {}, codex: {}, shop: { date: '', buy: {} }, touch: { date: '', n: 0 },
     seenOpening: false, lobbyChar: '', firstTen: p.firstTen !== false,
-    settings: { bgm: .5, sfx: .6, muted: false, auto: false, speed: 1, text: 28, fastDispatch: false },
+    settings: { bgm: .5, sfx: .6, muted: false, auto: true, speed: 2, text: 28, fastDispatch: false },
   };
 }
 function fromJson(j) {

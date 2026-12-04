@@ -241,7 +241,7 @@ export function playStory(title, script) {
 export function playLines(lines) {
   return new Promise(done => {
     const ov = $('#ov'); ov.hidden = false;
-    ov.innerHTML = `<div class="opening" id="op"><p id="opl"></p></div>`;
+    ov.innerHTML = `<div class="opening" id="op"><p id="opl"></p><button class="op-skip" id="opSkip">건너뛰기</button></div>`;
     let i = 0, t = null, t2 = null, ended = false;
     const p = $('#opl', ov);
     const next = () => {
@@ -251,6 +251,8 @@ export function playLines(lines) {
       p.classList.remove('on');
       t2 = setTimeout(() => { if (ended) return; p.textContent = lines[i++]; p.classList.add('on'); t = setTimeout(next, 3200); }, 350);
     };
-    $('#op', ov).onclick = next; next();
+    $('#op', ov).onclick = next;
+    $('#opSkip', ov).onclick = e => { e.stopPropagation(); i = lines.length; next(); };
+    next();
   });
 }

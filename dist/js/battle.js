@@ -24,7 +24,9 @@ const PROJ_COLOR = {
 const ELEM_COL = { '신앙': '#f2c14e', '망각': '#a27cff', '해석': '#4fc3ff' };
 
 // 전장 이동: 사원·적이 실제로 달려들고, 거리를 재고, 서로 밀어내며 싸워요
-const FIELD = { x0: 34, x1: 926, y0: 298, y1: 408 }; // 발이 설 수 있는 범위
+const FIELD = { x0: 34, x1: 926, y0: 288, y1: 418 }; // 발이 설 수 있는 범위 (4명이 세로로 나란히 설 만큼)
+FIELD.midX = (FIELD.x0 + FIELD.x1) / 2; FIELD.midY = (FIELD.y0 + FIELD.y1) / 2;
+const SOFT = 96;    // 양 끝 이 폭 안에 들어오면 가운데 쪽으로 천천히 되밀어요 (구석 몰림 방지)
 const MOVE_SPD = 150;                                 // 속도 100 기준 초당 이동 px
 
 // 스프라이트 시트 매니페스트 & 이미지 캐시 (최초 1회 로드)
@@ -197,7 +199,7 @@ export function runBattle(opt) {
     // 기본값: 조작 최소화를 위해 auto 기본 ON (유저가 명시적으로 끈 적 없으면 true)
     let auto = S.settings.auto !== false;
     let speed = SPEED_MULT[S.settings.speed] ? S.settings.speed : 2;
-    let over = false, elapsed = 0, stampEn = 45, shakeT = 0, stampFxT = 0, cutinBusy = false;
+    let over = false, elapsed = 0, stampEn = 45, shakeT = 0, stampFxT = 0, cutinBusy = false, paused = false;
     const limitSec = opt.limit ? Math.max(25, Math.round(opt.limit * 1.8)) : 0;
 
     const particles = [];
@@ -258,24 +260,42 @@ export function runBattle(opt) {
       }
     }
 
-    // 하단 아군 필살기 도크 초기 렌더
+    // 하단 아군 필살기 도크: 카드는 처음 한 번만 만들고, 이후에는 게이지 폭과 상태 클래스만 바꿔요.
+    // (매번 새로 그리면 누르는 순간 버튼이 바뀌어 터치가 빠지고, 게이지 애니메이션도 끊겨요)
+    let dockEls = null;
     function renderDock() {
       const dock = $('#pxDock', ov);
       if (!dock) return;
-      dock.innerHTML = A.map((a, i) => {
-        const full = a.hp > 0 && !a.pas && a.en >= ULT_MAX;
-        const face = small(a.c);
-        return `<button class="px-card ${a.hp <= 0 ? 'dead' : ''} ${full ? 'ult' : ''}" data-a="${i}">
+      if (!dockEls) {
+        dock.innerHTML = A.map((a, i) => {
+          const face = small(a.c);
+          return `<button class="px-card" data-a="${i}">
           <div class="pc-art">${face ? `<img src="${face}" alt="">` : `<span>${esc(a.name[0])}</span>`}</div>
           <div class="pc-info">
             <div class="pc-nm"><span class="el el-${esc(a.elem)}">${esc(String(a.elem || '')[0])}</span>${esc(a.name)}</div>
-            <div class="pc-bar hp"><i style="width:${Math.max(0, a.hp / a.mhp * 100)}%"></i></div>
-            ${a.shield > 0 ? `<div class="pc-bar sh"><i style="width:${Math.min(100, a.shield / a.mhp * 100)}%"></i></div>` : ''}
-            ${a.pas ? `<div class="pc-pas">${esc(a.pas.tag || '패시브')}</div>` : `<div class="pc-bar en ${full ? 'full' : ''}"><i style="width:${Math.min(100, a.en)}%"></i></div>`}
+            <div class="pc-bar hp"><i></i></div>
+            <div class="pc-bar sh" hidden><i></i></div>
+            ${a.pas ? `<div class="pc-pas">${esc(a.pas.tag || '패시브')}</div>` : `<div class="pc-bar en"><i></i></div>`}
           </div>
-          ${full ? '<span class="pc-ult">필살!</span>' : ''}
+          <span class="pc-ult" hidden>필살!</span>
         </button>`;
-      }).join('');
+        }).join('');
+        dockEls = [...dock.querySelectorAll('.px-card')].map(el => ({
+          el, hp: el.querySelector('.hp i'), shW: el.querySelector('.sh'), sh: el.querySelector('.sh i'),
+          enW: el.querySelector('.en'), en: el.querySelector('.en i'), ult: el.querySelector('.pc-ult'),
+        }));
+      }
+      A.forEach((a, i) => {
+        const d = dockEls[i]; if (!d) return;
+        const full = a.hp > 0 && !a.pas && a.en >= ULT_MAX;
+        d.el.classList.toggle('dead', a.hp <= 0);
+        d.el.classList.toggle('ult', full);
+        d.hp.style.width = `${Math.max(0, a.hp / a.mhp * 100)}%`;
+        d.shW.hidden = !(a.shield > 0);
+        if (a.shield > 0) d.sh.style.width = `${Math.min(100, a.shield / a.mhp * 100)}%`;
+        if (d.en) { d.en.style.width = `${Math.min(100, a.en)}%`; d.enW.classList.toggle('full', full); }
+        d.ult.hidden = !full;
+      });
       const stBtn = $('#pxStamp', ov);
       const stBar = $('#pxStampBar', ov);
       if (stBtn && stBar) {
@@ -495,32 +515,61 @@ export function runBattle(opt) {
       return Math.abs(d.x - u.x) < u.range + (d.boss ? 34 : 10) && Math.abs(d.y - u.y) < 36;
     }
 
-    // 근접 공격이 끝나면 가끔(35%) 대상 반대쪽으로 한 걸음 물러나며 위아래 자리를 바꿔요.
-    // 제자리에 박혀 때리는 느낌을 줄이고, 전장이 한쪽에 뭉치지 않게 해요. 보스와 원거리는 빼요.
+    // 공격이 끝나면 자리를 옮겨요. 벽에 몰렸으면 반드시 가운데 쪽으로 빠져나오고,
+    // 평지에서는 가끔 대상을 뛰어넘어 반대편으로 착지하거나(교차), 뒤로 한 걸음 빠지며 위아래 줄을 바꿔요.
     function planRepo(u) {
-      if (ranged(u) || u.boss || Math.random() >= 0.35) return;
-      const W = FIELD.x1 - FIELD.x0, edge = W * 0.04;
-      const back = -u.face, nx = u.x + back * W * rand(0.06, 0.10);
-      if (nx < FIELD.x0 + edge || nx > FIELD.x1 - edge) {
-        // 벽을 등지고 있으면 뒤로 빼지 않고 위아래로 옆걸음해요 (넓은 쪽으로)
-        const mid = (FIELD.y0 + FIELD.y1) / 2;
-        u.repoX = u.x; u.repoY = u.y + (u.y > mid ? -1 : 1) * rand(40, 50);
-      } else {
-        u.repoX = nx; u.repoY = u.y + rand(-40, 40);
+      if (u.boss) return;
+      const nearL = u.x < FIELD.x0 + SOFT + 30, nearR = u.x > FIELD.x1 - SOFT - 30, atWall = nearL || nearR;
+      const inward = nearL ? 1 : nearR ? -1 : 0;
+      const clampY = y => Math.max(FIELD.y0, Math.min(FIELD.y1, y));
+      const clampX = (x, m) => Math.max(FIELD.x0 + m, Math.min(FIELD.x1 - m, x));
+      if (ranged(u)) {
+        // 원거리는 벽에 몰렸을 때만 가운데 쪽 대각선으로 자리를 옮겨요
+        if (!atWall) return;
+        u.repoX = clampX(u.x + inward * rand(110, 170), SOFT + 20);
+        u.repoY = clampY(u.y + (u.y > FIELD.midY ? -1 : 1) * rand(30, 55));
+        u.repoT = 0.55;
+        return;
       }
-      u.repoY = Math.max(FIELD.y0, Math.min(FIELD.y1, u.repoY));
-      u.repoT = 0.42;
+      if (!atWall && Math.random() >= 0.45) return;
+      const d = u.tgt;
+      if (d && d.hp > 0 && (atWall || Math.random() < 0.5)) {
+        // 교차 도약: 대상을 넘어 가운데 쪽으로 착지해요. 다음 교전은 그쪽 옆구리에서 시작해요
+        const toC = inward || Math.sign(FIELD.midX - d.x) || -u.face;
+        u.repoX = clampX(d.x + toC * rand(85, 130), SOFT + 10);
+        u.repoY = clampY(d.y + (u.y > d.y ? 1 : -1) * rand(40, 60));
+        u.repoT = 0.5;
+        u.jumpT = u.jumpD = 0.34; u.jumpH = 26;
+        u.flank = toC;
+      } else {
+        // 뒤로 한 걸음 + 위아래 줄 바꾸기
+        const back = inward || -u.face;
+        u.repoX = clampX(u.x + back * rand(70, 120), SOFT + 10);
+        u.repoY = clampY(u.y + (u.y > FIELD.midY ? -1 : 1) * rand(35, 60));
+        u.repoT = 0.44;
+      }
     }
 
     // 이동: 목표 지점으로 걷고, 돌진·넉백을 물리로 처리하고, 서로 겹치지 않게 밀어내요
     function moveUnits(dt) {
       const L = [...alive(A), ...alive(E)];
+      // 전선 되돌리기: 싸움 전체의 무게중심이 한쪽으로 쏠리면, 모두를 같은 만큼 천천히 가운데로 옮겨요.
+      // (서로의 간격은 그대로라서 눈에는 전장이 가운데로 흘러오는 것처럼 보여요)
+      if (L.length) {
+        const cx = L.reduce((t, u) => t + u.x, 0) / L.length, off = FIELD.midX - cx;
+        if (Math.abs(off) > 30) { const sh = (off - Math.sign(off) * 30) * 0.9 * dt; for (const u of L) { u.x += sh; if (u.repoT > 0) u.repoX += sh; } }
+      }
       for (const u of L) {
         if (u.jumpT > 0) u.jumpT = Math.max(0, u.jumpT - dt);
         // 돌진 · 넉백 속도
         if (u.dashV) { u.x += u.dashV * dt; u.dashV *= Math.pow(0.002, dt); if (Math.abs(u.dashV) < 8) u.dashV = 0; }
         if (u.kbV) { u.x += u.kbV * dt; u.kbV *= Math.pow(0.004, dt); if (Math.abs(u.kbV) < 8) u.kbV = 0; }
-        if (u.state === 'hit' || u.broken) u.repoT = 0;   // 맞거나 브레이크되면 재배치는 취소
+        // 양 끝 SOFT 안쪽에 들어오면 가운데 쪽으로 부드럽게 되밀어요 (보스는 무거워서 빼요)
+        if (!u.boss) {
+          if (u.x < FIELD.x0 + SOFT) u.x += (FIELD.x0 + SOFT - u.x) * 1.3 * dt;
+          else if (u.x > FIELD.x1 - SOFT) u.x -= (u.x - (FIELD.x1 - SOFT)) * 1.3 * dt;
+        }
+        if (u.broken) u.repoT = 0;   // 브레이크되면 재배치는 취소 (그냥 맞은 걸로는 끊지 않아서 탈출이 끝까지 이어져요)
         if (u.broken || u.state === 'skill' || u.state === 'hit' || u.state === 'attack') continue;
         // 재배치 중에는 목표를 쫓지 않고 정해 둔 자리로만 걸어요 (대상은 계속 바라봐요)
         if (u.repoT > 0) {
@@ -530,6 +579,7 @@ export function runBattle(opt) {
             const sp = MOVE_SPD * Math.min(1.35, Math.max(0.75, (u.spd || 100) / 100)) * 1.1;
             const k = Math.min(1, sp * dt / rd);
             u.x += rx * k; u.y += ry * k; u.state = 'walk';
+            if (u.tgt && u.tgt.hp > 0) u.face = Math.sign(u.tgt.x - u.x) || u.face;
             continue;
           }
           u.repoT = 0; if (u.state === 'walk') u.state = 'idle';
@@ -543,7 +593,9 @@ export function runBattle(opt) {
             const near = Math.sign(u.x - u.tgt.x) || (u.side === 'a' ? -1 : 1);
             const used = mates.filter(m => m.flank === near).length;
             const room = near === 1 ? u.tgt.x < FIELD.x1 - 90 : u.tgt.x > FIELD.x0 + 90;
-            u.flank = used >= 1 && mates.filter(m => m.flank === -near).length < used && room ? -near : near;
+            // 대상이 벽 가까이에 있으면 무조건 가운데 쪽 옆구리로 들어가서 벽으로 밀어붙이지 않아요
+            const wall = u.tgt.x > FIELD.x1 - SOFT - 60 ? -1 : u.tgt.x < FIELD.x0 + SOFT + 60 ? 1 : 0;
+            u.flank = wall || (used >= 1 && mates.filter(m => m.flank === -near).length < used && room ? -near : near);
           }
         }
         const d = u.tgt;
@@ -555,8 +607,13 @@ export function runBattle(opt) {
           // 원거리: 사거리를 유지하며 위아래로 자리를 옮기고, 적이 붙으면 뒤로 빠져요
           tx = d.x - dir * u.range;
           ty = u.laneY + Math.sin(elapsed * 0.8 + u.wob) * 26;
-          const close = alive(E).some(f => Math.abs(f.x - u.x) < 120 && Math.abs(f.y - u.y) < 50);
-          if (close) tx = u.x - dir * 90;
+          const close = alive(E).find(f => Math.abs(f.x - u.x) < 120 && Math.abs(f.y - u.y) < 50);
+          if (close) {
+            // 적이 붙으면 물러나요. 벽을 등졌으면 뒤 대신 가운데 쪽으로, 적과 반대 방향 위아래로 비켜요
+            const ev = u.x < FIELD.x0 + SOFT + 50 ? 1 : u.x > FIELD.x1 - SOFT - 50 ? -1 : -dir;
+            tx = u.x + ev * 110;
+            ty = u.y + (u.y >= close.y ? 1 : -1) * 60;
+          }
         } else {
           // 근접: 대상 옆으로 파고들어 각도를 바꿔 가며 붙어요
           const gap = u.side === 'a' && u.role === 'def' ? u.range * 0.75 : u.range * 0.85;
@@ -568,7 +625,7 @@ export function runBattle(opt) {
         }
         // 걸어갈 목표 지점은 전장 끝 6% 안쪽으로 잡아서 구석에 몰리지 않게 해요.
         // 대상이 이미 구석에 있으면 대상 위치까지는 갈 수 있게 열어 둬요 (못 때리는 일이 없게)
-        const padX = (FIELD.x1 - FIELD.x0) * 0.06;
+        const padX = SOFT + 14;   // 되미는 구간보다 바깥은 목표로 잡지 않아서, 끌려갔다 밀렸다 떨지 않아요
         tx = Math.max(Math.min(FIELD.x0 + padX, d.x), Math.min(Math.max(FIELD.x1 - padX, d.x), tx));
         const dx = tx - u.x, dy = ty - u.y, dist = Math.hypot(dx, dy);
         const sp = MOVE_SPD * (u.boss ? 0.55 : 1) * Math.min(1.35, Math.max(0.75, (u.spd || 100) / 100));
@@ -586,7 +643,7 @@ export function runBattle(opt) {
           const big = a.boss || b.boss;
           // 스프라이트가 세로로 길어서, 같은 편은 위아래로 꽤 떨어져 있어도 좌우로 벌려요
           const minX = a.side === b.side ? (big ? 100 : 70) : (big ? 108 : 76);
-          const minY = a.side === b.side ? (big ? 80 : 66) : (big ? 46 : 40);
+          const minY = a.side === b.side ? (big ? 62 : 44) : (big ? 46 : 40);
           const dx = b.x - a.x, dy = b.y - a.y;
           if (Math.abs(dx) >= minX || Math.abs(dy) >= minY) continue;
           const ox = minX - Math.abs(dx), oy = minY - Math.abs(dy);
@@ -618,14 +675,17 @@ export function runBattle(opt) {
         // 원거리 투사체 발사
         const cols = PROJ_COLOR[u.id] || [ELEM_COL[u.elem] || '#ffd166', '#ffffff'];
         projs.push({ src: u, dst, x: u.x + 28 * u.face, y: u.y - 46 - jumpY(u), spd: 680, c1: cols[0], c2: cols[1], mult: 1.0 });
-        u.kbV = -u.face * 70; // 쏘고 살짝 밀려나요
+        // 쏘고 살짝 밀려나요. 벽 근처에서는 더 밀리지 않아요
+        u.kbV = (u.x > FIELD.x0 + SOFT + 30 && u.x < FIELD.x1 - SOFT - 30) ? -u.face * 70 : 0;
       } else {
         // 근접 돌진 타격
         u.lungeX = (dst.x - u.x) * 0.2;
         u.lungeY = (dst.y - u.y) * 0.3;
         u.dashV = u.face * (u.boss ? 260 : 420);   // 한 걸음 파고들기
         u.jumpT = u.jumpD = 0.26; u.jumpH = u.boss ? 6 : 14;
-        dst.kbV = u.face * (u.boss ? 260 : 150) * (dst.boss ? 0.3 : 1);   // 맞은 쪽은 뒤로 밀려나요
+        // 맞은 쪽은 뒤로 밀려나요. 이미 벽에 붙어 있으면 더 밀지 않고 살짝 튕겨 나오게 해요
+        const dstWall = (u.face > 0 && dst.x > FIELD.x1 - SOFT) || (u.face < 0 && dst.x < FIELD.x0 + SOFT);
+        dst.kbV = dstWall ? -u.face * 60 : u.face * (u.boss ? 260 : 150) * (dst.boss ? 0.3 : 1);
         addFx('slash', dst.x + (u.side === 'a' ? -10 : 10), dst.y - 52, { color: u.side === 'a' ? (ELEM_COL[u.elem] || '#ffffff') : '#ff8c66', scale: u.boss ? 3 : 2, flip: u.side === 'e', dur: 0.24 });
         calcDmg(u, dst, u.boss ? 1.15 : 1.0, u.ai === 'swarm');
       }
@@ -645,7 +705,7 @@ export function runBattle(opt) {
       if (over) return;
       const rawDt = Math.min(0.05, (now - lastTs) / 1000);
       lastTs = now;
-      const dt = cutinBusy ? 0 : rawDt * SPEED_MULT[speed];
+      const dt = (cutinBusy || paused) ? 0 : rawDt * SPEED_MULT[speed];
       elapsed += dt;
 
       // 타이머 업데이트
@@ -1020,7 +1080,11 @@ export function runBattle(opt) {
       $('.battle', ov).classList.toggle('fast', speed === 3);
     };
     $('#btRun', ov).onclick = async () => {
-      if (await confirmBox('<h3>후퇴할까요?</h3><p class="muted">이번 전투는 패배로 처리돼요.</p>', '후퇴')) finish(false);
+      // 확인창이 떠 있는 동안은 전투를 멈춰요
+      paused = true;
+      const ok = await confirmBox('<h3>후퇴할까요?</h3><p class="muted">이번 전투는 패배로 처리돼요.</p>', '후퇴');
+      paused = false;
+      if (ok && !over) finish(false);
     };
 
     requestAnimationFrame(step);

@@ -90,7 +90,7 @@ export async function pullShow(res) {
     if (r.kind === 'new') voice(r.c, r.c.intro); else if (r.kind === 'dup' && r.c.dupLines?.[0]) voice(r.c, r.c.dupLines[0]); else stopVoice();
     await new Promise(ok => { $('#rv', ov).onclick = e => { if (e.target.id === 'rvSkip') skip = true; ok(); }; });
   }
-  ov.innerHTML = `<div class="reveal" style="justify-content:center"><div class="results">${res.map(r => `<div class="cc fr${r.c.rarity}"><img src="${small(r.c) || ''}" alt="">
+  ov.innerHTML = `<div class="reveal" style="justify-content:center"><div class="results">${res.map(r => `<div class="cc fr${r.c.rarity}">${small(r.c) ? `<img src="${small(r.c)}" alt="">` : `<span class="ini">${esc(r.c.name[0])}</span>`}
       ${r.kind === 'new' ? '<span class="new">NEW</span>' : ''}<span class="cr r${r.c.rarity}" style="${r.kind === 'new' ? 'top:18px' : ''}">${rarName(r.c.rarity)}</span><span class="cn">${esc(r.c.name)}</span></div>`).join('')}</div>
     <button class="btn" id="rvOk" style="position:relative;margin-top:10px">확인</button></div>`;
   await new Promise(ok => $('#rvOk', ov).onclick = ok);
