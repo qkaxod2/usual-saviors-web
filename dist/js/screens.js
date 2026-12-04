@@ -281,13 +281,13 @@ const SCREENS = {
     const grp = (name, items) => `<div class="cf-g"><em>${name}</em>${items.join('')}</div>`;
     const roles = Object.keys(G.meta.roles || { atk: 1, def: 1, sup: 1 });
     const busy = f.own !== 'all' || f.rar || f.elem || f.role;
-    scr().innerHTML = header(T('crew')) + `<div class="body"><div class="cf-bar">
+    scr().innerHTML = header(T('crew')) + `<div class="body"><div class="cf-bar"><div class="cf-gs">
         ${grp('보유', [chip('own', 'all', '전체'), chip('own', 'own', '보유'), chip('own', 'not', '미보유')])}
         ${grp('등급', [chip('rar', 0, '전체'), chip('rar', 3, 'SSR'), chip('rar', 2, 'SR'), chip('rar', 1, 'R')])}
         ${grp('속성', [chip('elem', '', '전체'), ...elems().map(e => chip('elem', e, `${elTag(e)}${esc(e)}`))])}
         ${grp('역할', [chip('role', '', '전체'), ...roles.map(r => chip('role', r, esc(roleName(r))))])}
         ${grp('정렬', Object.entries(sorts).map(([k, [n]]) => `<button class="cf-chip ${by === k ? 'on' : ''}" data-act="cs" data-v="${k}">${n}</button>`))}
-      </div>
+      </div></div>
       <p class="muted cf-cnt">보유 <b class="fmt">${owned().length}</b> / ${G.chars.length}${busy ? ` · 조건에 맞는 사원 <b class="fmt">${list.length}</b>명 <button class="cf-reset" data-act="cr">조건 지우기</button>` : ''}</p>
       ${list.length ? `<div class="grid">${list.map(c => { const o = S.owned[c.id]; return `<button class="cc ${o ? '' : 'off'}" data-go="char:${c.id}">${thumb(c)}
         <span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="ce">${elTag(c.elem)}</span><span class="cn">${esc(c.name)}</span>${o ? `<span class="lv">Lv.${o.lv}</span>` : ''}</button>`; }).join('')}</div>`
@@ -381,7 +381,7 @@ const SCREENS = {
     const farms = G.meta.farms?.length ? G.meta.farms : [{ key: 'exp', name: '경험 훈련' }, { key: 'gold', name: '자금 확보' }, { key: 'wmat', name: '재료 회수' }, { key: 'core', name: '핵 회수' }];
     scr().innerHTML = header(T('ops')) + `<div class="body">
       <div class="card"><div class="row"><b class="grow">편성 · 전투력 ${fmt(tp)}</b><button class="btn sub sm" data-act="edit">편성 변경</button></div>
-        <div class="squad-pick">${[0, 1, 2, 3].map(i => sq[i] ? `<div class="cc">${thumb(sq[i])}<span class="ce">${elTag(sq[i].elem)}</span><span class="cn">${esc(sq[i].name)}</span></div>` : '<div class="empty" data-act="edit">+</div>').join('')}</div></div>
+        <div class="squad-pick">${[0, 1, 2, 3].map(i => sq[i] ? `<div class="cc">${thumb(sq[i])}<span class="ce">${elTag(sq[i].elem)}</span><span class="cn">${esc(sq[i].name)}</span></div>` : '<div class="empty" data-act="edit"><i>+</i><b>배정 대기</b><small>STANDBY</small></div>').join('')}</div></div>
       <div class="tabs"><button class="${tab === 'story' ? 'on' : ''}" data-go="ops:story">메인 스토리</button><button class="${tab === 'farm' ? 'on' : ''}" data-go="ops:farm">${esc(T('farm'))}</button></div>
       ${tab === 'story' ? (G.chapters || []).map(ch => `<h3 style="margin:14px 0 4px;font-size:15px">${esc(ch.title)}</h3>${chMap(ch)}${ch.stages.map(s => {
         const op = stageOpen(s.id), dn = !!S.cleared[s.id];
@@ -767,7 +767,7 @@ function squadEdit() {
     const sel = [...S.squad.filter(id => S.owned[id])];
     const m = $('#modal'); m.hidden = false;
     const draw = () => {
-      m.innerHTML = `<div class="mbox"><h3>편성 (최대 4명)</h3><div class="squad-pick">${[0, 1, 2, 3].map(i => { const c = charById(sel[i]); return c ? `<button class="cc" data-r="${c.id}">${thumb(c)}<span class="cn">${esc(c.name)}</span></button>` : '<div class="empty">+</div>'; }).join('')}</div>
+      m.innerHTML = `<div class="mbox"><h3>편성 (최대 4명)</h3><div class="squad-pick">${[0, 1, 2, 3].map(i => { const c = charById(sel[i]); return c ? `<button class="cc" data-r="${c.id}">${thumb(c)}<span class="cn">${esc(c.name)}</span></button>` : '<div class="empty"><i>+</i><b>배정 대기</b><small>STANDBY</small></div>'; }).join('')}</div>
         <div class="grid">${own.map(c => `<button class="cc ${sel.includes(c.id) ? 'sel' : ''}" data-c="${c.id}">${thumb(c)}<span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="ce">${elTag(c.elem)}</span><span class="cn">${esc(c.name)}<br><span class="muted" style="font-size:10px">${esc(roleName(c.role))} · ${fmt(power(c))}</span></span></button>`).join('')}</div>
         <div class="acts"><button class="btn sub sm" data-x="auto">자동</button><button class="btn sm" data-x="ok">완료</button></div></div>`;
     };
