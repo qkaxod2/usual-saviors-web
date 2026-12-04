@@ -199,7 +199,7 @@ export function runBattle(opt) {
     // 기본값: 조작 최소화를 위해 auto 기본 ON (유저가 명시적으로 끈 적 없으면 true)
     let auto = S.settings.auto !== false;
     let speed = SPEED_MULT[S.settings.speed] ? S.settings.speed : 2;
-    let over = false, elapsed = 0, stampEn = 45, shakeT = 0, stampFxT = 0, cutinBusy = false, paused = false;
+    let over = false, elapsed = 0, stampEn = 45, shakeT = 0, hitStopT = 0, stampFxT = 0, cutinBusy = false, paused = false;
     const limitSec = opt.limit ? Math.max(25, Math.round(opt.limit * 1.8)) : 0;
 
     const particles = [];
@@ -224,7 +224,7 @@ export function runBattle(opt) {
         <button class="px-stamp" id="pxStamp" disabled>
           <span class="st-ch">存</span>
           <span class="st-lb">결재 인장</span>
-          <span class="st-bar"><i id="pxStampBar" style="width:45%"></i></span>
+          <span class="st-pct" id="pxStampBar">45%</span>
         </button>
       </div>
       <div class="cutin" id="cutin"></div>
@@ -299,7 +299,9 @@ export function runBattle(opt) {
       const stBtn = $('#pxStamp', ov);
       const stBar = $('#pxStampBar', ov);
       if (stBtn && stBar) {
-        stBar.style.width = `${Math.min(100, stampEn)}%`;
+        const pct = Math.min(100, Math.floor(stampEn / STAMP_MAX * 100));
+        stBtn.style.setProperty('--p', pct);
+        if (stBar.textContent !== pct + '%') stBar.textContent = pct + '%';
         const ready = stampEn >= STAMP_MAX && !over;
         stBtn.disabled = !ready;
         stBtn.classList.toggle('ready', ready);
@@ -339,7 +341,7 @@ export function runBattle(opt) {
           dst.broken = true; dst.breakT = 4.5;
           addFloat(dst.x, dst.y - 108, 'BREAK!', '#ffd166', true, 'brk');
           addFx('brk', dst.x, dst.y - 50, { scale: 3, dur: 0.5 });
-          shakeT = 0.18; sfx('break');
+          shakeT = 0.18; hitStopT = 0.08; sfx('break');
         }
       }
       const adv = elemMult(src.elem, dst.elem) > 1;
@@ -387,7 +389,7 @@ export function runBattle(opt) {
       if (!foes.length) return;
       const sk = a.ult, p = sk.power || 1.8;
       const primary = foes.sort((x, y) => x.hp - y.hp)[0];
-      shakeT = 0.22;
+      shakeT = 0.22; hitStopT = 0.07;
 
       if (sk.selfCost) {
         a.hp = Math.max(1, Math.round(a.hp - a.mhp * sk.selfCost));
@@ -474,7 +476,7 @@ export function runBattle(opt) {
       if (over || stampEn < STAMP_MAX) return;
       stampEn = 0;
       stampFxT = 0.85;
-      shakeT = 0.32;
+      shakeT = 0.32; hitStopT = 0.09;
       sfx('skill');
       alive(A).forEach(al => {
         const sh = Math.round(al.mhp * 0.18);
@@ -688,6 +690,8 @@ export function runBattle(opt) {
         dst.kbV = dstWall ? -u.face * 60 : u.face * (u.boss ? 260 : 150) * (dst.boss ? 0.3 : 1);
         addFx('slash', dst.x + (u.side === 'a' ? -10 : 10), dst.y - 52, { color: u.side === 'a' ? (ELEM_COL[u.elem] || '#ffffff') : '#ff8c66', scale: u.boss ? 3 : 2, flip: u.side === 'e', dur: 0.24 });
         calcDmg(u, dst, u.boss ? 1.15 : 1.0, u.ai === 'swarm');
+        // 히트스톱: 근접 타격이 닿는 순간 아주 잠깐(45ms) 멈춰서 손맛을 줘요 (3배속에서는 생략)
+        if (speed < 3) hitStopT = Math.max(hitStopT, 0.045);
       }
       u.cd = Math.max(0.55, 1.35 * (100 / Math.max(60, u.spd))) * rand(0.92, 1.08);
     }
@@ -705,7 +709,8 @@ export function runBattle(opt) {
       if (over) return;
       const rawDt = Math.min(0.05, (now - lastTs) / 1000);
       lastTs = now;
-      const dt = (cutinBusy || paused) ? 0 : rawDt * SPEED_MULT[speed];
+      if (hitStopT > 0) hitStopT = Math.max(0, hitStopT - rawDt);
+      const dt = (cutinBusy || paused || hitStopT > 0) ? 0 : rawDt * SPEED_MULT[speed];
       elapsed += dt;
 
       // 타이머 업데이트

@@ -37,8 +37,14 @@
   cursor:default;opacity:.75;transition:transform .14s ease,box-shadow .18s ease,opacity .15s ease}
 .px-stamp .st-ch{font-family:var(--serif);font-size:30px;font-weight:900;line-height:1;color:#ff8a8e}
 .px-stamp .st-lb{font-size:9px;font-weight:700;letter-spacing:.04em;opacity:.85}
-.px-stamp .st-bar{width:50px;height:4px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:2px}
-.px-stamp .st-bar i{display:block;height:100%;background:linear-gradient(90deg,#d9383a,#ff7578);transition:width .12s linear}
+/* 충전 링: 인장 둘레를 따라 차올라요 (--p = 0~100) */
+.px-stamp::before{content:"";position:absolute;inset:-7px;border-radius:50%;pointer-events:none;
+  background:conic-gradient(#ff5a5f calc(var(--p,0) * 1%),rgba(255,255,255,.13) 0);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 3.5px))}
+.px-stamp.ready::before{background:#ff6b6b}
+.px-stamp .st-pct{font:600 10px var(--mono);letter-spacing:.02em;color:#ffb3b5;margin-top:1px;font-variant-numeric:tabular-nums}
+.px-stamp.ready .st-pct{color:#fff}
+.px-stamp.ready:active{animation:stamp-press .16s cubic-bezier(.22,1,.36,1)}
 .px-stamp.ready{opacity:1;cursor:pointer;border-color:#ff6b6b;background:radial-gradient(circle at 35% 30%,#a61c24,#5c0d14);
   box-shadow:0 0 22px rgba(230,57,70,.75),inset 0 0 14px rgba(255,170,170,.3);animation:stpulse 1.2s ease-in-out infinite}
 .px-stamp.ready .st-ch{color:#fff}

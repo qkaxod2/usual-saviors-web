@@ -1,0 +1,134 @@
+/* =========================================================
+   미감 키트: 기본 CSS 상자를 '서류·인장' 게임 에셋처럼
+   - 실루엣: 종이 재단선(2px), 서류 그림자, 모서리 꺾쇠, 절삭 모서리
+   - 등급 프레임: SSR 금박 이중선 + 코너 장식, SR 보라 이중선, R 코발트 단선
+   - 버튼 4상태: 기본 → 호버(살짝 부상) → 눌림(2px 하강, 그림자 사라짐) → 비활성(빗금)
+   - 앞면(#screen, #modal)에만 적용해요. 전투·영입 연출(뒷면)은 건드리지 않아요.
+   맨 마지막에 불러와서 앞의 규칙을 덮어써요.
+   ========================================================= */
+:root{
+  --radius-paper:2px;
+  --hair-ink:rgba(43,38,32,.16);
+  --ease-paper:cubic-bezier(.22,1,.36,1);
+  --shadow-paper:3px 3px 0 rgba(43,38,32,.09),0 1px 0 rgba(43,38,32,.05);
+  --cutbg:var(--bg);
+}
+#modal{--cutbg:var(--paper)}
+
+/* ---------- 1. 서류 실루엣 ---------- */
+:is(#screen,#modal) :is(.card,.li,.stage,.thread){border-radius:var(--radius-paper);box-shadow:var(--shadow-paper);position:relative}
+:is(#screen,#modal) .mbox{border-radius:3px}
+#modal .mbox{box-shadow:4px 4px 0 rgba(43,38,32,.14),0 20px 40px -18px rgba(0,0,0,.5)}
+/* 모서리 꺾쇠 ⌜ ⌟ */
+#screen .card::before,#screen .card::after{content:"";position:absolute;width:9px;height:9px;pointer-events:none;opacity:.32}
+#screen .card::before{left:5px;top:6px;border-left:1px solid var(--ink);border-top:1px solid var(--ink)}
+#screen .card::after{right:5px;bottom:5px;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink)}
+/* 오른쪽 위 절삭 모서리 (그림자는 그대로 두고, 바탕색 삼각형 + 사선으로 잘라낸 것처럼) */
+#screen :is(.stage,.thread,.li)::after{content:"";position:absolute;top:-1px;right:-1px;width:13px;height:13px;pointer-events:none;
+  background:linear-gradient(225deg,var(--cutbg) 0 6px,var(--hair-ink) 6px 7px,transparent 7px)}
+#screen .stage:not(.lockd){border-left:2px solid rgba(47,74,109,.28)}
+#screen .stage.done{border-left-color:var(--navy)}
+
+/* 탭: 서류철 인덱스 탭 모양 */
+#screen .tabs button{border-radius:0;clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 100%,0 100%)}
+
+/* ---------- 2. 사원 카드: 등급별 프레임 ---------- */
+/* 기본(등급 표시 없는 편성 칸 등)은 먹색 단선, R 코발트 단선, SR 보라 이중선, SSR 금박 이중선 + 코너 장식 */
+:is(#screen,#modal) .cc{border-radius:var(--radius-paper);--fr:rgba(60,48,36,.3)}
+:is(#screen,#modal) .cc::before,:is(#screen,#modal) .cc::after{content:"";position:absolute;pointer-events:none}
+/* 안쪽 선 */
+:is(#screen,#modal) .cc::before{inset:4px;border:1px solid var(--fr);opacity:.75;z-index:2}
+/* 절삭 모서리: 기본·R은 오른쪽 위 한 곳, SR·SSR은 대각선 두 곳 (글자 띠보다 위에 그려요) */
+:is(#screen,#modal) .cc::after{inset:-1px;z-index:4;background:linear-gradient(225deg,var(--cutbg) 0 9px,var(--fr) 9px 10px,transparent 10px) top right/18px 18px no-repeat}
+:is(#screen,#modal) .cc:has(> .cr.r1){--fr:rgba(63,120,192,.6)}
+:is(#screen,#modal) .cc:has(> .cr.r2){--fr:rgba(138,92,200,.75)}
+:is(#screen,#modal) .cc:has(> .cr.r2)::before,:is(#screen,#modal) .cc:has(> .cr.r3)::before{outline:1px solid var(--fr);outline-offset:2px}
+:is(#screen,#modal) .cc:has(> .cr.r2)::before{outline-color:rgba(138,92,200,.35)}
+:is(#screen,#modal) .cc:has(> .cr.r2)::after{background:linear-gradient(225deg,var(--cutbg) 0 9px,var(--fr) 9px 10px,transparent 10px) top right/18px 18px no-repeat,linear-gradient(45deg,var(--cutbg) 0 9px,var(--fr) 9px 10px,transparent 10px) bottom left/18px 18px no-repeat}
+:is(#screen,#modal) .cc:has(> .cr.r3){--fr:#c8921a;border-color:rgba(200,146,26,.6)}
+:is(#screen,#modal) .cc:has(> .cr.r3)::before{opacity:.9;outline-color:rgba(200,146,26,.5)}
+:is(#screen,#modal) .cc:has(> .cr.r3)::after{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 0L9 5L14 7L9 9L7 14L5 9L0 7L5 5Z' fill='%23d9a52c'/%3E%3C/svg%3E") left 0 top 0/11px 11px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 0L9 5L14 7L9 9L7 14L5 9L0 7L5 5Z' fill='%23d9a52c'/%3E%3C/svg%3E") right 0 bottom 0/11px 11px no-repeat,linear-gradient(225deg,var(--cutbg) 0 9px,var(--fr) 9px 10px,transparent 10px) top right/18px 18px no-repeat,linear-gradient(45deg,var(--cutbg) 0 9px,var(--fr) 9px 10px,transparent 10px) bottom left/18px 18px no-repeat}
+:is(#screen,#modal) .cc.off{--fr:rgba(60,48,36,.3)}
+:is(#screen,#modal) .cc.off:has(> .cr.r3){border-color:var(--line)}
+:is(#screen,#modal) .cc.off:has(> .cr.r3)::after{background:linear-gradient(225deg,var(--cutbg) 0 9px,var(--fr) 9px 10px,transparent 10px) top right/18px 18px no-repeat,linear-gradient(45deg,var(--cutbg) 0 9px,var(--fr) 9px 10px,transparent 10px) bottom left/18px 18px no-repeat}
+/* 등급 표시 칩: 인쇄된 라벨처럼 */
+:is(#screen,#modal) .cc .cr{z-index:3;left:10px;top:9px;border-radius:1px;font-family:var(--mono);letter-spacing:.02em;line-height:1.35}
+:is(#screen,#modal) .cc .ce{z-index:3;top:9px;right:12px}
+:is(#screen,#modal) .cc .cn,:is(#screen,#modal) .cc .lv{z-index:3}
+:is(#screen,#modal) .cc .cn{left:1px;right:1px;bottom:1px;padding-left:12px}
+:is(#screen,#modal) .cc .lv{right:12px}
+
+/* ---------- 3. 버튼 4상태 ---------- */
+:is(#screen,#modal) .btn{border-radius:3px;transition:transform .12s var(--ease-paper),box-shadow .12s var(--ease-paper),background-color .15s,color .15s,border-color .15s}
+@media(hover:hover){
+  :is(#screen,#modal) .btn:not(:disabled):not(.sub):hover{transform:translateY(-1px);box-shadow:0 3px 0 #8f2a1f}
+  :is(#screen,#modal) .btn.sub:not(:disabled):hover{background:var(--ink);color:var(--paper);border-color:var(--ink);transform:translateY(-1px)}
+}
+:is(#screen,#modal) .btn:not(:disabled):active{transform:translateY(2px);box-shadow:0 0 0 transparent}
+:is(#screen,#modal) .btn:disabled{cursor:not-allowed;
+  background:repeating-linear-gradient(135deg,rgba(60,48,36,.08) 0 2px,transparent 2px 7px);border:1px dashed rgba(60,48,36,.28);color:var(--tx2)}
+
+/* 결재·영입 도장 버튼: 찍는 순간 크게 → 꾹 → 제자리 */
+@keyframes stamp-press{0%{transform:scale(1.12)}45%{transform:scale(.94)}100%{transform:scale(1)}}
+:is(#screen,#modal) .rc-seal:not(:disabled):active{animation:stamp-press .16s var(--ease-paper)}
+
+/* 숫자는 고정폭 */
+.st-pct,#btTimer,.rc-h b,.cf-cnt b,.fmt{font-variant-numeric:tabular-nums}
+
+/* ---------- 4. 사원 목록 색인 바 ---------- */
+.cf-bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 10px;margin:2px 0 8px;
+  background:var(--paper);border:1px solid var(--line);border-top:2px solid var(--navy);box-shadow:var(--shadow-paper);border-radius:var(--radius-paper)}
+.cf-g{display:flex;align-items:center;gap:3px}
+.cf-g em{font:500 10px var(--mono);font-style:normal;color:var(--stamp);letter-spacing:.06em;margin-right:4px}
+.cf-chip{display:inline-flex;align-items:center;gap:3px;padding:3px 9px;font-size:12px;line-height:1.4;color:var(--tx2);background:transparent;
+  border:1px solid transparent;border-radius:1px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.cf-chip .el{width:15px;height:15px;font-size:9px}
+@media(hover:hover){.cf-chip:hover{color:var(--ink);border-color:var(--line)}}
+.cf-chip.on{color:#fff;background:var(--navy);border-color:var(--navy);font-weight:700}
+.cf-cnt{margin:0 0 8px;font-size:12px}
+.cf-cnt b{color:var(--ink);font-family:var(--mono);font-weight:500}
+.cf-reset{margin-left:6px;font-size:11px;color:var(--stamp);background:none;border:0;border-bottom:1px solid currentColor;padding:0;cursor:pointer}
+
+/* ---------- 5. 빈 상태: 잉크 선 그림 + 안내 + 이동 버튼 ---------- */
+.empty-doc{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin:36px auto;max-width:340px;padding:26px 22px 22px;
+  background:var(--paper);border:1px solid var(--line);box-shadow:var(--shadow-paper);border-radius:var(--radius-paper);position:relative}
+.empty-doc::before{content:"";position:absolute;inset:5px;border:1px dashed rgba(60,48,36,.14);pointer-events:none}
+.empty-doc .ed-ic{width:72px;height:54px;color:var(--navy);opacity:.75;margin-bottom:4px}
+.empty-doc .ed-ic svg{width:100%;height:100%}
+.empty-doc b{font-family:var(--serif);font-size:16px;color:var(--ink)}
+.empty-doc p{margin:0 0 8px;font-size:13px}
+
+/* ---------- 6. 대사창: 명패 인덱스 노치 + 왼쪽 인주 띠 + 만년필 촉 ---------- */
+.vn-box{border-radius:3px;border-left:3px solid var(--stamp)}
+.vn-box::before{border-radius:0}
+.vn-name{border-radius:0;padding-right:18px;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 100%,0 100%)}
+.vn-next{font-size:0;width:12px;height:18px;right:18px;bottom:7px;animation:nib 1.1s ease-in-out infinite;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 18'%3E%3Cpath d='M1 1h10v6L6 17 1 7z' fill='%23c8402f'/%3E%3Cpath d='M6 7v7' stroke='%23fff' stroke-width='1'/%3E%3Ccircle cx='6' cy='7' r='1.4' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat}
+@keyframes nib{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(3px);opacity:.55}}
+
+@media(prefers-reduced-motion:reduce){
+  .vn-next,:is(#screen,#modal) .rc-seal:active{animation:none}
+  :is(#screen,#modal) .btn{transition:none}
+}
+
+/* ---------- 7. 왁스 인장 (index.html의 SVG 필터 #wax) ---------- */
+.rc-seal .rc-mark{border:0;color:#f0b8b0;filter:url(#wax);
+  background:radial-gradient(circle at 40% 35%,#b3242a,#6d0f16);box-shadow:0 0 0 3px #8f1a20 inset}
+.px-stamp .st-ch{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;font-size:24px;color:#f0b8b0;filter:url(#wax);
+  background:radial-gradient(circle at 40% 35%,#9a1f26,#5a0c12);box-shadow:0 0 0 3px #7a141b inset}
+.px-stamp.ready .st-ch{color:#ffd9d4;background:radial-gradient(circle at 40% 35%,#c9262e,#7a0f17)}
+
+/* ---------- 8. 로비 출격 버튼: 오른쪽 위 절삭 + 이중 헤어라인 + 코너 꺾쇠 ---------- */
+.lmenu .lm-main{border-radius:2px;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 0 0 5px rgba(31,51,80,0),inset 0 0 0 6px rgba(255,255,255,.08);
+  background:
+    linear-gradient(225deg,transparent 12.5px,rgba(255,255,255,.4) 12.5px 13.5px,transparent 13.5px) top right/26px 26px no-repeat,
+    linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.55)) left 10px top 10px/12px 1px no-repeat,
+    linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.55)) left 10px top 10px/1px 12px no-repeat,
+    linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.55)) right 10px bottom 10px/12px 1px no-repeat,
+    linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.55)) right 10px bottom 10px/1px 12px no-repeat,
+    linear-gradient(135deg,#2f4a6d,#1f3350)}
+.lmenu .lm-main:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 0 0 0 6px rgba(255,255,255,.08)}
+.lmenu .lm-main:active{transform:translateY(2px)}
+.lmenu .lm-main small::after{content:"URGENT";display:inline-block;margin-left:10px;padding:0 5px;font:700 9px/1.6 var(--mono);letter-spacing:.12em;
+  color:#fff;background:var(--stamp);vertical-align:2px}

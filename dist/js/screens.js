@@ -16,6 +16,13 @@ import { banners, pull, pullShow, COST1, COST10, rates, poolOf } from './gacha.j
 const scr = () => $('#screen');
 let current = 'lobby', currentArg = null;
 let lobbyCleanup = () => {};
+// 사원 목록 색인 조건 (세이브에는 넣지 않고 이번 접속 동안만 기억해요)
+const CREW_F = { own: 'all', rar: 0, elem: '', role: '', sort: 'rar' };
+// 빈 화면용 잉크 선 그림
+const EMPTY_SVG = {
+  folder: '<svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4 10h18l5 5h33v29H4z"/><path d="M4 18h56"/><path d="M24 30h16M28 35h8" stroke-linecap="round"/></svg>',
+  envelope: '<svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="4" y="6" width="56" height="36"/><path d="M4 6l28 22L60 6"/><path d="M4 42l20-18M60 42L40 24"/><circle cx="32" cy="30" r="6" fill="var(--stamp)" stroke="none" opacity=".9"/></svg>',
+};
 function fitLobbyFigure(host, figure, image) {
   if (!image.naturalWidth || !host.clientHeight) return;
   const scale = Math.min(host.clientWidth / image.naturalWidth, host.clientHeight / image.naturalHeight);
@@ -262,11 +269,34 @@ const SCREENS = {
 
   // ============ 사원 목록 ============
   crew() {
-    const list = [...G.chars].sort((a, b) => (!!S.owned[b.id] - !!S.owned[a.id]) || b.rarity - a.rarity || (power(b) - power(a)));
-    scr().innerHTML = header(T('crew')) + `<div class="body"><p class="muted">보유 ${owned().length} / ${G.chars.length}</p>
-      <div class="grid">${list.map(c => { const o = S.owned[c.id]; return `<button class="cc ${o ? '' : 'off'}" data-go="char:${c.id}">${thumb(c)}
-        <span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="ce">${elTag(c.elem)}</span><span class="cn">${esc(c.name)}</span>${o ? `<span class="lv">Lv.${o.lv}</span>` : ''}</button>`; }).join('')}</div></div>`;
-    bind();
+    // 서류 색인: 보유 · 등급 · 속성 · 역할로 거르고, 정렬 기준을 바꿀 수 있어요 (화면을 나갔다 와도 유지)
+    const f = CREW_F;
+    const lv = c => S.owned[c.id]?.lv || 0;
+    const sorts = { rar: ['등급', (a, b) => b.rarity - a.rarity || lv(b) - lv(a)], lv: ['레벨', (a, b) => lv(b) - lv(a) || b.rarity - a.rarity],
+      pow: ['전투력', (a, b) => power(b, S.owned[b.id]) - power(a, S.owned[a.id])], name: ['이름', (a, b) => a.name.localeCompare(b.name, 'ko')] };
+    const by = sorts[f.sort] ? f.sort : 'rar';
+    const list = G.chars.filter(c => (f.own === 'all' || (f.own === 'own') === !!S.owned[c.id]) && (!f.rar || c.rarity === f.rar) && (!f.elem || c.elem === f.elem) && (!f.role || c.role === f.role))
+      .sort((a, b) => (!!S.owned[b.id] - !!S.owned[a.id]) || sorts[by][1](a, b));
+    const chip = (k, v, label) => `<button class="cf-chip ${f[k] === v ? 'on' : ''}" data-act="cf" data-v="${k}|${v}">${label}</button>`;
+    const grp = (name, items) => `<div class="cf-g"><em>${name}</em>${items.join('')}</div>`;
+    const roles = Object.keys(G.meta.roles || { atk: 1, def: 1, sup: 1 });
+    const busy = f.own !== 'all' || f.rar || f.elem || f.role;
+    scr().innerHTML = header(T('crew')) + `<div class="body"><div class="cf-bar">
+        ${grp('보유', [chip('own', 'all', '전체'), chip('own', 'own', '보유'), chip('own', 'not', '미보유')])}
+        ${grp('등급', [chip('rar', 0, '전체'), chip('rar', 3, 'SSR'), chip('rar', 2, 'SR'), chip('rar', 1, 'R')])}
+        ${grp('속성', [chip('elem', '', '전체'), ...elems().map(e => chip('elem', e, `${elTag(e)}${esc(e)}`))])}
+        ${grp('역할', [chip('role', '', '전체'), ...roles.map(r => chip('role', r, esc(roleName(r))))])}
+        ${grp('정렬', Object.entries(sorts).map(([k, [n]]) => `<button class="cf-chip ${by === k ? 'on' : ''}" data-act="cs" data-v="${k}">${n}</button>`))}
+      </div>
+      <p class="muted cf-cnt">보유 <b class="fmt">${owned().length}</b> / ${G.chars.length}${busy ? ` · 조건에 맞는 사원 <b class="fmt">${list.length}</b>명 <button class="cf-reset" data-act="cr">조건 지우기</button>` : ''}</p>
+      ${list.length ? `<div class="grid">${list.map(c => { const o = S.owned[c.id]; return `<button class="cc ${o ? '' : 'off'}" data-go="char:${c.id}">${thumb(c)}
+        <span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="ce">${elTag(c.elem)}</span><span class="cn">${esc(c.name)}</span>${o ? `<span class="lv">Lv.${o.lv}</span>` : ''}</button>`; }).join('')}</div>`
+        : `<div class="empty-doc"><div class="ed-ic">${EMPTY_SVG.folder}</div><b>조건에 맞는 사원 서류가 없어요</b><p class="muted">색인 조건을 조금 넓혀 보세요.</p><button class="btn sub sm" data-act="cr">조건 지우기</button></div>`}</div>`;
+    bind({
+      cf: v => { const [k, x] = v.split('|'); f[k] = k === 'rar' ? +x : x; refresh(); },
+      cs: v => { f.sort = v; refresh(); },
+      cr: () => { Object.assign(f, { own: 'all', rar: 0, elem: '', role: '' }); refresh(); },
+    });
   },
 
   // ============ 사원 상세 ============
@@ -428,7 +458,7 @@ const SCREENS = {
       const npcImg = t.npc && libImg('npc', t.npc);
       const avHtml = npcImg ? `<img src="${npcImg}">` : (c && small(c) ? `<img src="${small(c)}">` : `<div class="ph" style="width:100%;height:100%;font-size:15px">${esc(sender[0])}</div>`);
       return `<button class="thread" data-go="thread:${t.id}"><div class="av">${avHtml}</div><div class="grow"><b style="font-size:14px">${esc(sender)}</b><div class="muted">${esc(t.title)}</div></div>${d ? '<span class="muted">읽음</span>' : '<span class="dot" style="position:static"></span>'}</button>`;
-    }).join('') : '<p class="muted">아직 온 메시지가 없어요. 작전을 진행하면 사원들이 말을 걸어와요.</p>'}</div>`;
+    }).join('') : `<div class="empty-doc"><div class="ed-ic">${EMPTY_SVG.envelope}</div><b>아직 도착한 메시지가 없어요</b><p class="muted">작전을 진행하면 사원들이 하나둘 말을 걸어와요.</p><button class="btn sm" data-go="ops">출격하러 가기</button></div>`}</div>`;
     bind();
   },
   thread(id) {
