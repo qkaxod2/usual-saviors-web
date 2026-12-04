@@ -35,16 +35,13 @@ html,body{overflow:hidden;background:#16130f}
 #screen[data-s=char] .ch-hero{grid-column:1;grid-row:1 / span 40;position:sticky;top:0;height:470px;min-height:0}
 #screen[data-s=char] .tabs{margin-top:10px}
 
-/* ---------- 영입: 왼쪽 배너, 오른쪽 확률과 계약 버튼 ---------- */
-#screen[data-s=recruit] .body{display:grid;grid-template-columns:1.3fr 1fr;column-gap:16px;align-content:start}
-#screen[data-s=recruit] .bsel{grid-column:1/-1}
-#screen[data-s=recruit] .banner{grid-column:1;grid-row:2 / span 3;margin:8px 0 0;min-height:250px}
-#screen[data-s=recruit] .body>.card:has(.bar){grid-column:2;grid-row:2;align-self:start}
-#screen[data-s=recruit] .body>.row{grid-column:2;grid-row:3;align-self:start}
-#screen[data-s=recruit] .body>.row .btn{padding:14px 16px;font-size:16px}
-#screen[data-s=recruit] .body>button.btn.sub{grid-column:2;grid-row:4;align-self:end;margin-top:8px}
-#screen[data-s=recruit] .body>.card:has(.grid){grid-column:1/-1;grid-row:5;margin-top:14px}
-#screen[data-s=recruit] .bsel{min-height:38px}
+/* ---------- 영입: 한 화면에 다 보여요. 왼쪽 배너, 오른쪽 결재 서류, 아래 등장 사원 띠 ---------- */
+#screen[data-s=recruit] .body{display:grid;grid-template-columns:1.35fr 1fr;grid-template-rows:auto minmax(0,1fr) auto;column-gap:16px;row-gap:10px;overflow:hidden}
+#screen[data-s=recruit] .rc-top{grid-column:1/-1;display:flex;align-items:center;gap:6px;min-width:0}
+#screen[data-s=recruit] .rc-top .bsel{flex:1;min-width:0;padding-bottom:0}
+#screen[data-s=recruit] .banner{grid-column:1;grid-row:2;margin:0;min-height:0}
+#screen[data-s=recruit] .rc-doc{grid-column:2;grid-row:2;margin:0;display:flex;flex-direction:column;min-height:0}
+#screen[data-s=recruit] .rc-pool{grid-column:1/-1;grid-row:3;min-width:0}
 
 /* ---------- 출격: 왼쪽 편성과 지도, 오른쪽 작전 목록 ---------- */
 #screen[data-s=ops] .body{display:grid;grid-template-columns:380px 1fr;column-gap:20px;align-content:start;grid-auto-flow:row dense}
