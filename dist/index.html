@@ -21,8 +21,25 @@
 <link rel="stylesheet" href="css/content.css">
 <link rel="stylesheet" href="css/lobby.css">
 <link rel="stylesheet" href="css/title.css">
+<link rel="stylesheet" href="css/kit.css">
 </head>
 <body>
+<!-- 왁스 인장 질감: 가장자리 일렁임 + 글자 부조 + 광택 (kit.css의 .wax에서 filter:url(#wax)로 써요) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <filter id="wax" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="7" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="4" xChannelSelector="R" yChannelSelector="G" result="blob"/>
+    <feColorMatrix in="blob" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.6 -.6 -.6 0 1.4" result="relief"/>
+    <feComposite in="relief" in2="blob" operator="in" result="relief2"/>
+    <feGaussianBlur in="relief2" stdDeviation="1.1" result="bump"/>
+    <feSpecularLighting in="bump" surfaceScale="2.6" specularConstant=".75" specularExponent="34" lighting-color="#ffe9e4" result="spec"><feDistantLight azimuth="225" elevation="50"/></feSpecularLighting>
+    <feComposite in="spec" in2="blob" operator="in" result="specIn"/>
+    <feDiffuseLighting in="bump" surfaceScale="2.6" diffuseConstant="1" lighting-color="#fff" result="dif"><feDistantLight azimuth="225" elevation="62"/></feDiffuseLighting>
+    <feComposite in="blob" in2="dif" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="lit"/>
+    <feComposite in="lit" in2="blob" operator="in" result="lit2"/>
+    <feComposite in="specIn" in2="lit2" operator="arithmetic" k1="0" k2=".7" k3="1" k4="0"/>
+  </filter>
+</defs></svg>
 <div id="app">
   <div id="screen"></div>
   <div id="ov" hidden></div>
