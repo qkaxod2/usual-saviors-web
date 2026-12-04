@@ -288,9 +288,9 @@ const SCREENS = {
         ${grp('역할', [chip('role', '', '전체'), ...roles.map(r => chip('role', r, esc(roleName(r))))])}
         ${grp('정렬', Object.entries(sorts).map(([k, [n]]) => `<button class="cf-chip ${by === k ? 'on' : ''}" data-act="cs" data-v="${k}">${n}</button>`))}
       </div></div>
-      <p class="muted cf-cnt">보유 <b class="fmt">${owned().length}</b> / ${G.chars.length}${busy ? ` · 조건에 맞는 사원 <b class="fmt">${list.length}</b>명 <button class="cf-reset" data-act="cr">조건 지우기</button>` : ''}</p>
+      <p class="muted cf-cnt">보유 <b class="fmt">${owned().length}</b> / ${G.chars.length}${busy ? ` · 조건에 맞는 사원 <b class="fmt">${list.length}</b>명${list.length ? ' <button class="cf-reset" data-act="cr">조건 지우기</button>' : ''}` : ''}</p>
       ${list.length ? `<div class="grid">${list.map(c => { const o = S.owned[c.id]; return `<button class="cc ${o ? '' : 'off'}" data-go="char:${c.id}">${thumb(c)}
-        <span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="ce">${elTag(c.elem)}</span><span class="cn">${esc(c.name)}</span>${o ? `<span class="lv">Lv.${o.lv}</span>` : ''}</button>`; }).join('')}</div>`
+        <span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="ce">${elTag(c.elem)}</span><span class="cn">${esc(c.name)}</span>${o ? (by === 'pow' ? `<span class="lv pw">${fmt(power(c, o))}</span>` : `<span class="lv">Lv.${o.lv}</span>`) : ''}</button>`; }).join('')}</div>`
         : `<div class="empty-doc"><div class="ed-ic">${EMPTY_SVG.folder}</div><b>조건에 맞는 사원 서류가 없어요</b><p class="muted">색인 조건을 조금 넓혀 보세요.</p><button class="btn sub sm" data-act="cr">조건 지우기</button></div>`}</div>`;
     bind({
       cf: v => { const [k, x] = v.split('|'); f[k] = k === 'rar' ? +x : x; refresh(); },
@@ -768,8 +768,8 @@ function squadEdit() {
     const m = $('#modal'); m.hidden = false;
     const draw = () => {
       m.innerHTML = `<div class="mbox"><h3>편성 (최대 4명)</h3><div class="squad-pick">${[0, 1, 2, 3].map(i => { const c = charById(sel[i]); return c ? `<button class="cc" data-r="${c.id}">${thumb(c)}<span class="cn">${esc(c.name)}</span></button>` : '<div class="empty"><i>+</i><b>배정 대기</b><small>STANDBY</small></div>'; }).join('')}</div>
-        <div class="grid">${own.map(c => `<button class="cc ${sel.includes(c.id) ? 'sel' : ''}" data-c="${c.id}">${thumb(c)}<span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="ce">${elTag(c.elem)}</span><span class="cn">${esc(c.name)}<br><span class="muted" style="font-size:10px">${esc(roleName(c.role))} · ${fmt(power(c))}</span></span></button>`).join('')}</div>
-        <div class="acts"><button class="btn sub sm" data-x="auto">자동</button><button class="btn sm" data-x="ok">완료</button></div></div>`;
+        <div class="grid">${own.map(c => `<button class="cc ${sel.includes(c.id) ? 'sel' : ''}" data-c="${c.id}">${thumb(c)}${sel.includes(c.id) ? `<span class="dep"><b>${String(sel.indexOf(c.id) + 1).padStart(2, '0')}</b>配</span>` : ''}<span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="ce">${elTag(c.elem)}</span><span class="cn">${esc(c.name)}<br><span class="muted" style="font-size:10px">${esc(roleName(c.role))} · ${fmt(power(c))}</span></span></button>`).join('')}</div>
+        <div class="acts"><span class="acts-info">총 전투력 <b class="fmt">${fmt(sel.reduce((t, id) => t + power(charById(id)), 0))}</b><small>${sel.length} / 4명</small></span><button class="btn sub sm" data-x="auto">자동</button><button class="btn sm" data-x="ok">완료</button></div></div>`;
     };
     draw();
     m.onclick = e => {
