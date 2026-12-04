@@ -67,10 +67,10 @@
 
 /* ---------- 아래쪽 ---------- */
 .t-tap{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);text-align:center;font:500 14px var(--sans);letter-spacing:.2em;
-  color:var(--ivory);text-shadow:0 1px 2px rgba(0,0,0,.9),0 2px 14px rgba(0,0,0,.75);animation:t-fade 1s var(--ease) both 3.2s}
+  color:var(--ivory);text-shadow:0 1px 2px rgba(0,0,0,.9),0 2px 14px rgba(0,0,0,.75);animation:t-fade 1s var(--ease) both 1.6s}
 .t-tap span{display:block;font:600 12px var(--en-serif);letter-spacing:.5em;margin-right:-.5em;color:var(--gold);margin-bottom:6px;text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.6)}
 .t-tap::after{content:"";display:block;width:180px;height:1px;margin:10px auto 0;background:linear-gradient(90deg,transparent,var(--ivory),transparent);
-  animation:t-line 2.6s ease-in-out infinite 4.2s}
+  animation:t-line 2.6s ease-in-out infinite 2.6s}
 @keyframes t-line{0%,100%{transform:scaleX(.3);opacity:.35}50%{transform:scaleX(1);opacity:1}}
 .t-ver,.t-copy{position:absolute;bottom:16px;font-size:10px;letter-spacing:.08em;color:rgba(244,239,228,.45);animation:t-fade 1s var(--ease) both 3.4s}
 .t-ver{left:20px}

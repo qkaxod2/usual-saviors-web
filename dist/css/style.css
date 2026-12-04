@@ -57,6 +57,8 @@ img{user-select:none;-webkit-user-drag:none}
 .opening{position:absolute;inset:0;background:#000;color:#f3eee4;display:flex;align-items:center;justify-content:center;padding:30px;text-align:center;font-size:17px;line-height:1.8}
 .opening p{opacity:0;transition:opacity 1.2s;margin:0}
 .opening p.on{opacity:1}
+.opening .op-skip{position:absolute;top:16px;right:18px;padding:6px 14px;border-radius:99px;border:1px solid rgba(243,238,228,.35);background:rgba(0,0,0,.35);color:#f3eee4;font-size:13px;letter-spacing:.05em;opacity:.8;cursor:pointer}
+.opening .op-skip:hover{opacity:1}
 
 /* crew */
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -109,6 +111,7 @@ img{user-select:none;-webkit-user-drag:none}
 .reveal .rn{position:relative;font-size:26px;font-weight:900;text-shadow:0 2px 10px #000}
 .results{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;padding:12px}
 .results .cc{aspect-ratio:3/4}
+.results .cc .ini{display:grid;place-items:center;width:100%;height:100%;font-size:28px;font-weight:900;opacity:.7}
 .results .new{position:absolute;top:4px;left:4px;background:var(--warn);color:#fff;font-size:9px;padding:1px 5px;border-radius:5px;font-weight:900}
 
 /* ops / battle */

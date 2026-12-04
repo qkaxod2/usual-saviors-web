@@ -49,6 +49,7 @@ html,body{overflow:hidden;background:#16130f}
 #screen[data-s=ops] .body>.card:first-child{grid-column:1;grid-row:1 / span 2;margin-top:8px}
 #screen[data-s=ops] .body>img{grid-column:1;grid-row:span 4;height:230px!important;align-self:start}
 #screen[data-s=ops] .body>h3{margin:8px 0 2px!important}
+#screen[data-s=ops] .body>.tabs{align-self:start}
 
 /* ---------- 메신저 ---------- */
 #screen[data-s=talk] .body{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;align-content:start}
