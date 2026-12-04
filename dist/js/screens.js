@@ -212,23 +212,47 @@ const SCREENS = {
     const pu = (b.pickup || []).map(charById).filter(Boolean);
     const face = pu[0] || poolOf(b).filter(c => c.rarity === 3)[0] || G.chars[0];
     bgm(G.prog?.scene?.gacha || '계약');
+    // 픽업 반천장: SSR 픽업을 한 번 놓쳤으면 다음 SSR은 픽업 확정
+    const puSSR = pu.filter(c => c.rarity === 3), guar = !!S.pity[b.id + '_g'];
+    // 등장 사원: 픽업 먼저, 그다음 등급 높은 순
+    const pool = poolOf(b).sort((x, y) => (pu.includes(y) - pu.includes(x)) || y.rarity - x.rarity);
+    const can10 = Math.floor(S.gems / COST10), can1 = Math.floor(S.gems / COST1);
     scr().innerHTML = header(T('gacha')) + `<div class="body">
-      <div class="bsel">${bs.map(x => `<button class="${x === b ? 'on' : ''}" data-go="recruit:${x.id}">${esc(x.name)}</button>`).join('')}</div>
+      <div class="rc-top"><div class="bsel">${bs.map(x => `<button class="${x === b ? 'on' : ''}" data-go="recruit:${x.id}">${esc(x.name)}</button>`).join('')}</div>
+        <button class="rc-link" data-act="rates">확률 상세</button><button class="rc-link" data-act="hist">영입 기록</button></div>
       <div class="banner">${b.bg && img(b.bg) ? `<img class="wide" src="${img(b.bg)}" alt="">` : face && bannerArt(face) ? `<img src="${bannerArt(face)}" alt="">` : ''}
         <div class="bi"><span class="tag">${b.type === 'pickup' ? '픽업' : b.type === 'pool' ? '한정 풀' : '상시'}</span><h2>${esc(b.name)}</h2>
         <div class="muted">${esc(b.desc || '')}</div>${pu.length ? `<div style="margin-top:6px;font-size:13px">확률 상승: ${pu.map(c => `<b class="r${c.rarity}">${esc(c.name)}</b>`).join(', ')}</div>` : ''}</div></div>
-      <div class="card"><div class="row"><span class="grow muted">SSR ${R.ssr}% · SR ${R.sr}% · ${R.pity}회 안에 SSR 확정</span><b>${pity}/${R.pity}</b></div>
-        <div class="bar" style="margin-top:6px"><i style="width:${pity / R.pity * 100}%"></i></div>
-        ${S.firstTen ? '<div class="muted" style="margin-top:6px;color:var(--gold)">첫 10회 계약은 SSR 1명 확정!</div>' : ''}</div>
-      <div class="row" style="gap:10px"><button class="btn sub grow" data-act="p" data-v="1">1회 계약<br><small>${ic('gems')} ${COST1}</small></button>
-        <button class="btn grow" data-act="p" data-v="10">10회 계약<br><small>${ic('gems')} ${COST10}</small></button></div>
-      <div class="card"><b style="font-size:14px">등장 ${esc(T('crew'))}</b><div class="grid" style="margin-top:8px">${poolOf(b).sort((x, y) => y.rarity - x.rarity).map(c => `<button class="cc ${S.owned[c.id] ? '' : 'off'}" data-go="char:${c.id}">${thumb(c)}<span class="cr r${c.rarity}">${rarName(c.rarity)}</span><span class="cn">${esc(c.name)}</span></button>`).join('')}</div></div>
-      <button class="btn sub" style="width:100%" data-act="hist">영입 기록</button></div>`;
+      <div class="card rc-doc">
+        <div class="rc-h"><span>SSR 확정까지</span><b>${pity}<small> / ${R.pity}</small></b></div>
+        <div class="bar"><i style="width:${pity / R.pity * 100}%"></i></div>
+        <ul class="rc-ok">
+          ${puSSR.length ? `<li class="${guar ? 'on' : ''}">${guar ? `다음 SSR은 <b>${esc(puSSR.map(c => c.name).join(' · '))} 확정</b>` : `다음 SSR이 픽업일 확률 ${b.rate ?? 50}%<small>놓치면 그다음 SSR은 픽업 확정</small>`}</li>` : ''}
+          <li>10회 계약마다 SR 이상 1명 확정</li>
+          ${S.firstTen ? '<li class="gold">첫 10회 계약은 SSR 1명 확정!</li>' : ''}
+        </ul>
+        <div class="rc-btns"><button class="btn sub" data-act="p" data-v="1">1회 계약<small>${ic('gems')} ${COST1}</small></button>
+          <button class="btn rc-seal" data-act="p" data-v="10"><span class="rc-mark">存</span><span>10회 계약<small>${ic('gems')} ${COST10}</small></span></button></div>
+        <div class="rc-own">${can10 ? `10회 계약 ${can10}번 가능` : can1 ? `1회 계약 ${can1}번 가능` : `${esc(T('currency'))}이 부족해요`}</div>
+      </div>
+      <div class="rc-pool"><b>등장 ${esc(T('crew'))} <span class="muted">${pool.length}</span></b>
+        <div class="rc-strip">${pool.map(c => `<button class="rf f${c.rarity} ${S.owned[c.id] ? '' : 'off'} ${pu.includes(c) ? 'pu' : ''}" data-go="char:${c.id}" title="${esc(c.name)}"><span class="ph-in">${thumb(c)}</span>${pu.includes(c) ? '<em>PICK UP</em>' : ''}<span class="rn">${esc(c.name)}</span></button>`).join('')}</div></div>
+    </div>`;
     bind({
       async p(n) {
         n = +n; const cost = n === 10 ? COST10 : COST1;
         if (S.gems < cost) { toast(`${T('currency')}이 부족해요`); return; }
         S.gems -= cost; const res = pull(b, n); await pullShow(res); refresh();
+      },
+      rates() {
+        const by = r => pool.filter(c => c.rarity === r);
+        const pr = 100 - R.ssr - R.sr;
+        modal(`<h3>확률 상세 · ${esc(b.name)}</h3>
+          <div class="sw"><b class="r3">SSR</b><span>${R.ssr}%${puSSR.length ? ` · 그중 픽업 ${b.rate ?? 50}%` : ''}</span></div>
+          <div class="sw"><b class="r2">SR</b><span>${R.sr}%</span></div>
+          <div class="sw"><b class="r1">R</b><span>${pr}%</span></div>
+          <p class="muted" style="margin:8px 0">${R.pity}회 안에 SSR 1명 확정 · 10회 계약마다 SR 이상 1명 확정${puSSR.length ? ' · 픽업을 놓치면 다음 SSR은 픽업 확정' : ''}</p>
+          ${[3, 2, 1].map(r => by(r).length ? `<p style="margin:6px 0"><b class="r${r}">${rarName(r)}</b> ${by(r).map(c => esc(c.name)).join(', ')}</p>` : '').join('')}`);
       },
       hist() {
         modal(`<h3>영입 기록</h3>${S.history.length ? S.history.slice(0, 60).map(h => { const c = charById(h.id); return c ? `<div class="sw"><span class="r${c.rarity}">${rarName(c.rarity)} ${esc(c.name)}</span><span class="muted">${esc(h.b)}</span></div>` : ''; }).join('') : '<p class="muted">아직 없어요</p>'}`);
