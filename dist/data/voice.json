@@ -3,13 +3,99 @@
  "5zvh4iqz": {
   "dir": "data/audio/voice/clay/",
   "intro": "clay_01_intro.mp3",
-  "lines": ["clay_02_lobby_01.mp3", "clay_03_lobby_02.mp3", "clay_04_lobby_03.mp3", "clay_05_lobby_04.mp3", "clay_06_lobby_05.mp3"],
-  "affLines": { "4": ["clay_07_aff_04.mp3"], "7": ["clay_08_aff_07.mp3"] },
-  "head": ["clay_09_touch_head_01.mp3", "clay_10_touch_head_02.mp3"],
-  "body": ["clay_11_touch_body_01.mp3", "clay_12_touch_body_02.mp3"],
-  "chest": [["clay_13_touch_special_1a.mp3", "clay_14_touch_special_1b.mp3"], ["clay_15_touch_special_2a.mp3", "clay_16_touch_special_2b.mp3"], ["clay_17_touch_special_3a.mp3", "clay_18_touch_special_3b_breath.mp3"]],
-  "lvLines": ["clay_19_levelup_01.mp3", "clay_20_levelup_02.mp3"],
-  "dupLines": ["clay_21_dup_01.mp3"],
+  "lines": [
+   "clay_02_lobby_01.mp3",
+   "clay_03_lobby_02.mp3",
+   "clay_04_lobby_03.mp3",
+   "clay_05_lobby_04.mp3",
+   "clay_06_lobby_05.mp3"
+  ],
+  "affLines": {
+   "4": [
+    "clay_07_aff_04.mp3"
+   ],
+   "7": [
+    "clay_08_aff_07.mp3"
+   ]
+  },
+  "head": [
+   "clay_09_touch_head_01.mp3",
+   "clay_10_touch_head_02.mp3"
+  ],
+  "body": [
+   "clay_11_touch_body_01.mp3",
+   "clay_12_touch_body_02.mp3"
+  ],
+  "chest": [
+   [
+    "clay_13_touch_special_1a.mp3",
+    "clay_14_touch_special_1b.mp3"
+   ],
+   [
+    "clay_15_touch_special_2a.mp3",
+    "clay_16_touch_special_2b.mp3"
+   ],
+   [
+    "clay_17_touch_special_3a.mp3",
+    "clay_18_touch_special_3b_breath.mp3"
+   ]
+  ],
+  "lvLines": [
+   "clay_19_levelup_01.mp3",
+   "clay_20_levelup_02.mp3"
+  ],
+  "dupLines": [
+   "clay_21_dup_01.mp3"
+  ],
   "skill": "clay_22_skill_01.mp3"
+ },
+ "bart261011": {
+  "dir": "data/audio/voice/bartes/",
+  "intro": "bartes_01_intro.mp3",
+  "lines": [
+   "bartes_02_lobby_01.mp3",
+   "bartes_03_lobby_02.mp3",
+   "bartes_04_lobby_03.mp3",
+   "bartes_05_lobby_04.mp3",
+   "bartes_06_lobby_05.mp3"
+  ],
+  "affLines": {
+   "4": [
+    "bartes_07_aff_04.mp3"
+   ],
+   "7": [
+    "bartes_08_aff_07.mp3"
+   ]
+  },
+  "head": [
+   "bartes_09_touch_head_01.mp3",
+   "bartes_10_touch_head_02.mp3"
+  ],
+  "body": [
+   "bartes_11_touch_body_01.mp3",
+   "bartes_12_touch_body_02.mp3"
+  ],
+  "chest": [
+   [
+    "bartes_13_touch_special_1a.mp3",
+    "bartes_14_touch_special_1b.mp3"
+   ],
+   [
+    "bartes_15_touch_special_2a.mp3",
+    "bartes_16_touch_special_2b.mp3"
+   ],
+   [
+    "bartes_17_touch_special_3a.mp3",
+    "bartes_18_touch_special_3b_breath.mp3"
+   ]
+  ],
+  "lvLines": [
+   "bartes_19_levelup_01.mp3",
+   "bartes_20_levelup_02.mp3"
+  ],
+  "dupLines": [
+   "bartes_21_dup_01.mp3"
+  ],
+  "skill": "bartes_22_skill_01.mp3"
  }
 }
