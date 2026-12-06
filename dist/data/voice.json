@@ -97,5 +97,42 @@
    "bartes_21_dup_01.mp3"
   ],
   "skill": "bartes_22_skill_01.mp3"
+ },
+ "garm261014": {
+  "dir": "data/audio/voice/garm/",
+  "intro": "garm_01_intro.mp3",
+  "lines": [
+   "garm_02_lobby_01.mp3",
+   "garm_03_lobby_02.mp3",
+   "garm_04_lobby_03.mp3",
+   "garm_05_lobby_04.mp3",
+   "garm_06_lobby_05.mp3",
+   "garm_07_lobby_06.mp3"
+  ],
+  "affLines": {
+   "4": [
+    "garm_08_aff_04.mp3"
+   ],
+   "7": [
+    "garm_09_aff_07.mp3"
+   ]
+  },
+  "head": [
+   "garm_10_touch_head_01.mp3",
+   "garm_11_touch_head_02.mp3"
+  ],
+  "body": [
+   "garm_12_touch_body_01.mp3",
+   "garm_13_touch_body_02.mp3",
+   "garm_14_touch_body_03.mp3"
+  ],
+  "lvLines": [
+   "garm_15_levelup_01.mp3",
+   "garm_16_levelup_02.mp3"
+  ],
+  "dupLines": [
+   "garm_17_dup_01.mp3"
+  ],
+  "skill": "garm_18_skill_01.mp3"
  }
 }
